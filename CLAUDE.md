@@ -31,3 +31,17 @@
 - Глаза GC9A01 ×2 на разъёме JTAG: такт GPIO14, данные GPIO13, DC GPIO15, CS на GND. OLED SH1106 на I2C (GPIO18, GPIO23) вместе с кодеком: адреса 0x10 и 0x3C не пересекаются.
 - Кнопки макета: Rec GPIO36, Mode GPIO39, сенсорная Play GPIO33. Сенсорная Vol− сидит на GPIO13 (данные глаз): вместе с глазами её не использовать.
 - Звук (по `components/audio_board/lyrat_v4_3` в ADF): I2S MCLK GPIO0, BCK GPIO5, WS GPIO25, выход GPIO26, вход GPIO35; усилители GPIO21; оба микрофона на входе IN1 кодека.
+
+## Agent skills
+
+### Issue tracker
+
+Задачи и спеки живут в GitHub Issues приватного репозитория `lowbrains/ai-meeting-assistant-firmware`, операции через `gh`. См. `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Пять канонических ролей, строка метки равна имени роли. См. `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: словарь `CONTEXT.md` и ADR в `docs/adr/` в корне репозитория, заводятся по ходу, когда закреплён термин или принято решение. Главное место решений остаётся карточкой `../_О_ПРОЕКТЕ.md`: ADR держит подробности решения по прошивке, в карточке строка со ссылкой на него. См. `docs/agents/domain.md`.
