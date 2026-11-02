@@ -21,6 +21,7 @@
 - `build` и `managed_components` ведут в `build.nosync` и `managed_components.nosync`: папки `*.nosync` iCloud не синхронизирует (проверено 02.11 через `fileproviderctl evaluate`). После клонирования в новое место: `mkdir build.nosync managed_components.nosync && ln -s build.nosync build && ln -s managed_components.nosync managed_components`.
 - Компоненты из реестра Espressif тянут сами компоненты ADF; версии закреплены в `dependencies.lock`, он хранится в git.
 - Настройки только через `sdkconfig.defaults`; `sdkconfig` собирается заново и в git не хранится. Пароли Wi-Fi и адреса серверов в git не кладём.
+- Название компании, для которой делается устройство, в репозиторий и на GitHub не пишем (решение Михаила 02.11): ни в коде и комментариях, ни в документах (`CONTEXT.md`, ADR), ни в сообщениях коммитов и описании репозитория.
 
 ## Плата LyraT V4.3
 
