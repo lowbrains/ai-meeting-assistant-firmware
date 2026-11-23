@@ -1,13 +1,17 @@
-# Сборка и скачанные компоненты: build и managed_components ведут в папки *.nosync,
-# а их iCloud не синхронизирует
+# Сборка: build ведёт в build.nosync, а папки *.nosync iCloud не синхронизирует
 build
 build.nosync/
-managed_components
-managed_components.nosync/
+
+# Компоненты из реестра Espressif скачиваются при сборке
+managed_components/
 
 # Конфигурация собирается из sdkconfig.defaults, сам sdkconfig не храним
 sdkconfig
 sdkconfig.old
+
+# Правила агента хранятся вне репозитория, здесь только ссылка на них
+/CLAUDE.md
+/.claude/
 
 # Секреты (пароли Wi-Fi, адреса серверов) в репозиторий не кладём
 .env
