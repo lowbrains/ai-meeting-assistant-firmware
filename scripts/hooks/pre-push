@@ -1,0 +1,11 @@
+#!/bin/sh
+# В main только через PR со всеми зелёными проверками CI: сливает scripts/merge.sh, а прямой пуш в main
+# (в том числе его удаление) этот хук не выпускает. Тариф GitHub для приватного репозитория правил веток не даёт,
+# поэтому правило держит код. Git подаёт на вход строки «локальная_ссылка объект удалённая_ссылка объект».
+while read -r local_ref local_object remote_ref remote_object; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "Пуш в main остановлен: в main только через PR с зелёными проверками, сливает scripts/merge.sh <номер PR>." >&2
+    exit 1
+  fi
+done
+exit 0

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Проверка сообщения коммита по тому же словарю (scripts/check-words.py).
+exec "$(dirname "$0")/../check-words.py" --message "$1"
