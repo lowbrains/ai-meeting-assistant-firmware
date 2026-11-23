@@ -1,0 +1,80 @@
+# Проверки на каждый PR: тесты, сборка прошивки, поиск секретов и словарь запрещённых слов. В main только через PR,
+# у которого все проверки зелёные: сливает scripts/merge.sh, прямой пуш в main не пускает хук pre-push.
+# Действия и образы закреплены по хешу, токен только на чтение, учётные данные после checkout не сохраняются.
+name: Проверки
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Тесты
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Образ Espressif с ESP-IDF v5.5.3: Unity, cmake и Python с pyserial, как у разработчика.
+    container:
+      image: espressif/idf@sha256:8ccd4d2ce413889c6c2bba57e986c670302094efb91c913c6091152e317a7805 # v5.5.3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/test.sh
+
+  build:
+    name: Сборка прошивки
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container:
+      image: espressif/idf@sha256:8ccd4d2ce413889c6c2bba57e986c670302094efb91c913c6091152e317a7805 # v5.5.3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # ESP-ADF v2.8 по закреплённому коммиту, сборка без предупреждений в нашем коде, dependencies.lock не меняется.
+      - run: scripts/ci-build.sh
+
+  secrets:
+    name: Поиск секретов
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    steps:
+      # Вся история нужна, чтобы проверить каждый коммит PR, а не только итоговый дифф.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Самопроверка поиска на подставном ключе
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint sh "$GITLEAKS_IMAGE" tests/secrets/test_check_secrets.sh
+      - name: Секреты в коммитах PR
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint sh "$GITLEAKS_IMAGE" scripts/check-secrets.sh "$RANGE"
+
+  words:
+    name: Словарь запрещённых слов
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Словарь лежит вне репозитория и приходит секретом FORBIDDEN_WORDS; в журнал CI слова не печатаются.
+      # Пустой секрет значит пустой словарь, и проверка падает, а не пропускает.
+      - name: Слова словаря и атрибуция ИИ в файлах и коммитах PR
+        env:
+          FORBIDDEN_WORDS: ${{ secrets.FORBIDDEN_WORDS }}
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: |
+          words="$RUNNER_TEMP/forbidden-words.txt"
+          printf '%s\n' "$FORBIDDEN_WORDS" > "$words"
+          status=0
+          scripts/check-words.py --words "$words" --redact --all || status=1
+          scripts/check-words.py --words "$words" --redact --range "$RANGE" || status=1
+          rm -f "$words"
+          exit "$status"

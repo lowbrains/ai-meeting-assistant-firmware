@@ -1,7 +1,7 @@
-# Плата ESP32-LyraT V4.3: модуль ESP32-WROVER-E (флеш 4 МБ, PSRAM 8 МБ)
+# Плата ESP32-LyraT V4.3: модуль ESP32-WROVER-E, флеш 8 МБ (так на плате), PSRAM 8 МБ (адресуются 4 МБ)
 CONFIG_IDF_TARGET="esp32"
 CONFIG_ESP_LYRAT_V4_3_BOARD=y
-CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_SPIRAM=y
 
 # Как в примерах ESP-ADF: такт FreeRTOS 1 мс и старый API FreeRTOS, которым пользуется ADF

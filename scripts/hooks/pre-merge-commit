@@ -1,0 +1,3 @@
+#!/bin/sh
+# Слияние без конфликтов git проверяет этим хуком, а не pre-commit; проверка та же.
+exec "$(dirname "$0")/../check-words.py"

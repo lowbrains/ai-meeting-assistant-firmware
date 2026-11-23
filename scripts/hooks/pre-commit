@@ -1,0 +1,3 @@
+#!/bin/sh
+# Проверка того, что уйдёт в коммит, по словарю запрещённых слов (scripts/check-words.py).
+exec "$(dirname "$0")/../check-words.py"
