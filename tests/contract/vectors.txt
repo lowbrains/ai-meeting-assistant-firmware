@@ -14,3 +14,5 @@ server answer_frame 018500000001feff
 server answer_end 0186
 server protocol_ready 0187887766554433221107000000
 server error 018807000000
+# Подпись приветствия: HMAC-SHA256 ключом 40…5f (32 байта подряд) от вызова «server challenge» и «room-1»
+hmac proof 003fb7f37a4d3cb6add4abe5b638ee415dc6e3bb1fa53fc1eb854344ee5a497a
