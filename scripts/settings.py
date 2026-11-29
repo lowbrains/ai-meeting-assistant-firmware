@@ -21,8 +21,8 @@ import hashlib
 import os
 import re
 import secrets
+import ssl
 import stat
-import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
@@ -147,10 +147,11 @@ def generate(out: Path) -> None:
 
 
 def cert_fingerprint(cert: Path) -> str:
-    result = subprocess.run(["openssl", "x509", "-in", str(cert), "-outform", "DER"], capture_output=True)
-    if result.returncode != 0:
-        fail(f"Не прочитать сертификат сервера {cert}")
-    return hashlib.sha256(result.stdout).hexdigest()
+    try:
+        der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        fail(f"Не прочитать сертификат сервера {cert}: нужен файл PEM")
+    return hashlib.sha256(der).hexdigest()
 
 
 def settings_text(values: dict[str, str]) -> str:

@@ -173,14 +173,14 @@ class Refusals(SettingsCase):
 
 class Init(SettingsCase):
     def make_cert(self) -> tuple[Path, str]:
-        cert = self.folder / "cert.pem"
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-                        "-nodes", "-keyout", str(self.folder / "key.pem"), "-out", str(cert), "-days", "1",
-                        "-subj", "/CN=test"], check=True, capture_output=True)
-        der = subprocess.run(["openssl", "x509", "-in", str(cert), "-outform", "DER"], check=True,
-                             capture_output=True).stdout
+        """Сертификат делает приёмник; отпечаток считается отдельно, стандартным ssl."""
+        folder = self.folder / "tls"
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "receiver.py"), "cert", "--dir", str(folder)],
+                       check=True, capture_output=True)
+        cert = folder / "cert.pem"
         import hashlib
-        return cert, hashlib.sha256(der).hexdigest()
+        import ssl
+        return cert, hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
 
     def answers(self, values: dict[str, str]):
         asked_secret: list[str] = []

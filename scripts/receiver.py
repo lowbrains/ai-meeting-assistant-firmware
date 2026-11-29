@@ -3,8 +3,8 @@
 
 TLS с самоподписанным сертификатом, WebSocket, вызов и подпись ключом устройства. Пускает только
 устройство из настроек (DEVICE_ID и DEVICE_KEY), пишет звук записей и вопросов в WAV, подтверждает
-каждый кадр записи, на конец вопроса может ответить заготовленным звуком. Нужна только стандартная
-библиотека Python и openssl.
+каждый кадр записи, на конец вопроса может ответить заготовленным звуком. Нужен Python окружения ESP-IDF:
+стандартная библиотека и cryptography (для сертификата).
 
   scripts/receiver.py cert --dir build/receiver/tls     сертификат и ключ TLS, печатает отпечаток SHA-256
   scripts/receiver.py serve --tls build/receiver/tls    приём на 0.0.0.0:8443, путь /device
@@ -16,13 +16,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import datetime
 import hashlib
 import hmac
 import os
 import secrets
 import ssl
 import struct
-import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -43,15 +43,24 @@ def log(text: str) -> None:
 
 
 def make_cert(folder: Path) -> str:
+    """Самоподписанный сертификат ECDSA P-256 и закрытый ключ с правами 600; возвращает отпечаток."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
     folder.mkdir(parents=True, exist_ok=True)
-    cert, key = folder / "cert.pem", folder / "key.pem"
-    subprocess.run(
-        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-         "-keyout", str(key), "-out", str(cert), "-days", "825", "-subj", "/CN=test-receiver"],
-        check=True, capture_output=True,
-    )
-    os.chmod(key, 0o600)
-    return fingerprint(cert)
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test-receiver")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=825)).sign(key, hashes.SHA256()))
+    key_pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption())
+    settings.write_private(folder / "key.pem", key_pem.decode("ascii"))
+    (folder / "cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    return fingerprint(folder / "cert.pem")
 
 
 def fingerprint(cert: Path) -> str:
