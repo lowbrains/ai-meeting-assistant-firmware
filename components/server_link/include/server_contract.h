@@ -51,10 +51,7 @@ typedef struct {
     uint8_t type;
     union {
         uint8_t nonce[CONTRACT_NONCE_LEN]; // CONTRACT_CHALLENGE
-        struct {
-            core_id_t rec_id;
-            uint32_t frame;
-        } ack;                             // CONTRACT_ACK: принято до кадра frame включительно
+        core_ack_t ack;                    // CONTRACT_ACK: звук записи принят до кадра включительно
         core_id_t rec_id;                  // CONTRACT_PROTOCOL_READY
         uint32_t error_code;               // CONTRACT_ERROR
     };

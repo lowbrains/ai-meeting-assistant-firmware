@@ -92,7 +92,7 @@ static void on_ready_message(link_session_t *s)
     const contract_server_msg_t *m = &s->msg;
     switch (m->type) {
     case CONTRACT_ACK:
-        emit(s, (core_event_t){.type = CORE_EV_SERVER_ACK, .frame = m->ack.frame});
+        emit(s, (core_event_t){.type = CORE_EV_SERVER_ACK, .ack = {.rec_id = m->ack.rec_id, .frame = m->ack.frame}});
         break;
     case CONTRACT_ANSWER_START:
         reset_answer(s);

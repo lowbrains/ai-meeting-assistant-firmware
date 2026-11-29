@@ -23,6 +23,12 @@ typedef struct {
     uint32_t seq;
 } core_id_t;
 
+// Подтверждение сервера: звук записи rec_id принят до кадра frame включительно
+typedef struct {
+    core_id_t rec_id;
+    uint32_t frame;
+} core_ack_t;
+
 // Звук ответа сервера: 16 кГц, 16 бит, один канал
 typedef struct {
     const int16_t *samples;
@@ -36,7 +42,7 @@ typedef enum {
     CORE_EV_LINK_UP,        // связь с сервером установлена
     CORE_EV_LINK_DOWN,      // связь с сервером потеряна
     CORE_EV_BUFFER_FULL,    // буфер обрыва полон: больше недосланного звука не поместится
-    CORE_EV_SERVER_ACK,     // сервер принял звук записи до кадра frame включительно
+    CORE_EV_SERVER_ACK,     // сервер принял звук записи ack.rec_id до кадра ack.frame включительно
     CORE_EV_ANSWER_START,   // сервер начал ответ на вопрос
     CORE_EV_ANSWER_FRAME,   // кадр звука ответа
     CORE_EV_ANSWER_END,     // сервер закончил ответ
@@ -48,7 +54,7 @@ typedef enum {
 typedef struct {
     core_event_type_t type;
     union {
-        uint32_t frame;        // CORE_EV_SERVER_ACK
+        core_ack_t ack;        // CORE_EV_SERVER_ACK
         core_samples_t answer; // CORE_EV_ANSWER_FRAME
         core_id_t rec_id;      // CORE_EV_PROTOCOL_READY
         uint32_t error_code;   // CORE_EV_SERVER_ERROR
@@ -147,7 +153,7 @@ typedef enum {
     CORE_ACT_ANSWER_END,    // ответ закончен или оборван
     CORE_ACT_BUFFER_HOLD,   // связи нет: звук записи копится в буфере обрыва
     CORE_ACT_BUFFER_RESEND, // связь вернулась: дослать накопленное
-    CORE_ACT_BUFFER_ACK,    // удалить из буфера подтверждённое сервером до кадра frame включительно
+    CORE_ACT_BUFFER_ACK,    // удалить из буфера звук записи ack.rec_id до кадра ack.frame включительно
     CORE_ACT_BUFFER_ERASE,  // стереть буфер
 } core_action_type_t;
 
@@ -160,7 +166,7 @@ typedef struct {
         core_msg_t msg;        // CORE_ACT_SEND
         core_stream_t stream;  // CORE_ACT_CAPTURE_START
         core_samples_t answer; // CORE_ACT_ANSWER_FRAME
-        uint32_t frame;        // CORE_ACT_BUFFER_ACK
+        core_ack_t ack;        // CORE_ACT_BUFFER_ACK
     };
 } core_action_t;
 

@@ -21,7 +21,7 @@ core_result_t kit_ask_release(void);
 core_result_t kit_link_up(void);
 core_result_t kit_link_down(void);
 core_result_t kit_buffer_full(void);
-core_result_t kit_ack(uint32_t frame);
+core_result_t kit_ack(core_id_t rec_id, uint32_t frame);
 core_result_t kit_answer_start(void);
 core_result_t kit_answer_frame(size_t count); // кадр ответа из count отсчётов тишины
 core_result_t kit_answer_end(void);

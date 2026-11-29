@@ -176,7 +176,7 @@ static void log_action(const core_action_t *a)
         ESP_LOGI(TAG, "buffer resend");
         break;
     case CORE_ACT_BUFFER_ACK:
-        ESP_LOGI(TAG, "buffer ack up to frame %" PRIu32, a->frame);
+        ESP_LOGI(TAG, "buffer ack recording %" PRIu32 " up to frame %" PRIu32, a->ack.rec_id.seq, a->ack.frame);
         break;
     case CORE_ACT_BUFFER_ERASE:
         ESP_LOGI(TAG, "buffer erase");

@@ -36,7 +36,8 @@ static void test_server_messages_become_core_events(void)
     kit_server_vector("server error");
     TEST_ASSERT_EQUAL(3, new_events());
     TEST_ASSERT_EQUAL(CORE_EV_SERVER_ACK, new_event(0).type);
-    TEST_ASSERT_EQUAL_UINT32(99, new_event(0).frame);
+    TEST_ASSERT_EQUAL_UINT32(99, new_event(0).ack.frame);
+    TEST_ASSERT_EQUAL_UINT32(7, new_event(0).ack.rec_id.seq);
     TEST_ASSERT_EQUAL(CORE_EV_PROTOCOL_READY, new_event(1).type);
     TEST_ASSERT_EQUAL_HEX64(0x1122334455667788ULL, new_event(1).rec_id.boot);
     TEST_ASSERT_EQUAL_UINT32(7, new_event(1).rec_id.seq);
@@ -95,7 +96,7 @@ static void test_message_in_pieces_is_assembled_once(void)
     TEST_ASSERT_EQUAL(0, new_events());
     link_session_receive(&session, true, ack + 8, n - 8, 8, n);
     TEST_ASSERT_EQUAL(1, new_events());
-    TEST_ASSERT_EQUAL_UINT32(99, new_event(0).frame);
+    TEST_ASSERT_EQUAL_UINT32(99, new_event(0).ack.frame);
 }
 
 static void test_pieces_out_of_order_or_too_many_bytes_are_dropped(void)

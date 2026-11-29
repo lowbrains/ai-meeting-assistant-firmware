@@ -203,7 +203,7 @@ static void test_protocol_ready_for_short_recording_is_dropped(void)
 
 static void test_ack_before_any_recording_is_dropped(void)
 {
-    assert_changes_nothing(nothing_recorded, (core_event_t){.type = CORE_EV_SERVER_ACK, .frame = 100},
+    assert_changes_nothing(nothing_recorded, (core_event_t){.type = CORE_EV_SERVER_ACK, .ack = {.rec_id = {.boot = KIT_BOOT, .seq = 1}, .frame = 100}},
                            CORE_REJECTED, record_two_minutes);
 }
 
