@@ -17,7 +17,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "merge.sh"
 HEAD = "4f1c2b9d8e7a6f5c4b3a29180716253443526170"
 TITLE = "Репозиторий по стандарту"
 WORD = "Рогаикопыта"
-REQUIRED = ("Тесты", "Сборка прошивки", "Поиск секретов", "Словарь запрещённых слов")
+REQUIRED = ("Тесты", "Сборка прошивки", "Поиск секретов", "Словарь запрещённых слов", "Анализ кода")
 
 FAKE_GH = '''\
 #!/usr/bin/env python3
@@ -60,7 +60,7 @@ class MergeCase(unittest.TestCase):
         words.write_text(f"{WORD}\n", encoding="utf-8")
 
     def checks(self, **buckets: str) -> None:
-        """Проверки PR: все четыре зелёные, кроме перечисленных (имя проверки: её состояние)."""
+        """Проверки PR: все пять зелёные, кроме перечисленных (имя проверки: её состояние)."""
         states = {name: "pass" for name in REQUIRED}
         states.update(buckets)
         self.env["FAKE_GH_CHECKS"] = json.dumps(

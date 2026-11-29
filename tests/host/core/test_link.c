@@ -145,16 +145,41 @@ static void test_each_outage_in_recording_gets_fresh_five_minutes(void)
     TEST_ASSERT_EQUAL(300, kit_screen().offline_left_s);
 }
 
-static void test_server_ack_drops_confirmed_audio_from_buffer(void)
+static void test_server_ack_drops_confirmed_audio_of_that_recording_from_buffer(void)
 {
     kit_rec();
+    const core_id_t rec = kit_last_sent(CORE_MSG_REC_STARTED).id;
     kit_clear();
 
-    TEST_ASSERT_EQUAL(CORE_ACCEPTED, kit_ack(500));
+    TEST_ASSERT_EQUAL(CORE_ACCEPTED, kit_ack(rec, 500));
 
     const core_action_t *ack = kit_last(CORE_ACT_BUFFER_ACK);
     TEST_ASSERT_NOT_NULL(ack);
-    TEST_ASSERT_EQUAL_UINT32(500, ack->frame);
+    TEST_ASSERT_EQUAL_HEX64(rec.boot, ack->ack.rec_id.boot);
+    TEST_ASSERT_EQUAL_UINT32(rec.seq, ack->ack.rec_id.seq);
+    TEST_ASSERT_EQUAL_UINT32(500, ack->ack.frame);
+}
+
+static void test_late_ack_of_previous_recording_keeps_its_own_id(void)
+{
+    kit_rec();
+    const core_id_t first = kit_last_sent(CORE_MSG_REC_STARTED).id;
+    kit_rec();
+    kit_rec();
+    kit_clear();
+
+    // Буфер удаляет по паре «запись, кадр»: позднее подтверждение первой записи не трогает вторую
+    TEST_ASSERT_EQUAL(CORE_ACCEPTED, kit_ack(first, 700));
+    TEST_ASSERT_EQUAL_UINT32(first.seq, kit_last(CORE_ACT_BUFFER_ACK)->ack.rec_id.seq);
+}
+
+static void test_ack_of_recording_from_another_power_on_is_dropped(void)
+{
+    kit_rec();
+    const core_id_t stranger = {.boot = KIT_BOOT + 1, .seq = 1};
+    kit_clear();
+    TEST_ASSERT_EQUAL(CORE_REJECTED, kit_ack(stranger, 10));
+    TEST_ASSERT_EQUAL(0, kit_count(CORE_ACT_BUFFER_ACK));
 }
 
 static void test_outage_stop_while_question_is_held_closes_the_question_then_recording(void)
@@ -246,7 +271,9 @@ int main(void)
     RUN_TEST(test_rec_press_without_link_starts_as_outage_with_both_lines);
     RUN_TEST(test_link_loss_without_recording_only_dims_eyes);
     RUN_TEST(test_each_outage_in_recording_gets_fresh_five_minutes);
-    RUN_TEST(test_server_ack_drops_confirmed_audio_from_buffer);
+    RUN_TEST(test_server_ack_drops_confirmed_audio_of_that_recording_from_buffer);
+    RUN_TEST(test_late_ack_of_previous_recording_keeps_its_own_id);
+    RUN_TEST(test_ack_of_recording_from_another_power_on_is_dropped);
     RUN_TEST(test_outage_stop_while_question_is_held_closes_the_question_then_recording);
     RUN_TEST(test_full_buffer_stops_recording_like_outage);
     RUN_TEST(test_full_buffer_without_recording_changes_nothing);

@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +19,14 @@ HOOKS = SCRIPTS / "hooks"
 WORD = "Рогаикопыта"
 # Слово для словаря, пока WORD в него ещё не попало: так в репозиторий кладётся то, что словарь потом найдёт.
 OTHER = "Пустоцвет"
+# Поддельный поиск секретов находит эту метку в том, что уходит в коммит. Настоящий gitleaks проверяется
+# в CI самопроверкой на подставном ключе; здесь проверяется, что хук его зовёт и слушается.
+SECRET_MARK = "PLANTED-SECRET-MARK"
+FAKE_GITLEAKS = f"""#!/bin/sh
+echo "$@" >> "$GITLEAKS_CALLS"
+git diff --cached | grep -q {SECRET_MARK} && exit 1
+exit 0
+"""
 
 
 class Repo:
@@ -27,8 +37,15 @@ class Repo:
         self.home = root / "home"
         self.root.mkdir()
         self.home.mkdir()
+        self.bin = root / "bin"
+        self.bin.mkdir()
+        gitleaks = self.bin / "gitleaks"
+        gitleaks.write_text(FAKE_GITLEAKS)
+        gitleaks.chmod(0o755)
+        self.gitleaks_calls = root / "gitleaks-calls.txt"
         self.env = {
-            "PATH": os.environ["PATH"],
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            "GITLEAKS_CALLS": str(self.gitleaks_calls),
             "HOME": str(self.home),
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_NAME": "Тест",
@@ -176,6 +193,47 @@ class WordsInFiles(HookCase):
 
         self.assertIn("b.md:1: Рогаикопыта", result.stderr)
         self.assertEqual(self.repo.commits(), 1)
+
+
+class SecretsInCommit(HookCase):
+    def test_commit_with_secret_is_stopped(self) -> None:
+        self.repo.write("config.txt", f"key = {SECRET_MARK}\n")
+        result = self.repo.commit("config.txt")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.repo.commits(), 1)
+
+    def test_secret_scan_checks_what_goes_into_the_commit(self) -> None:
+        self.repo.write("notes.txt", "чисто\n")
+        self.assertEqual(self.repo.commit("notes.txt").returncode, 0)
+        calls = self.repo.gitleaks_calls.read_text()
+        self.assertIn("--staged", calls)
+        self.assertIn("--redact", calls)
+
+    def test_merge_without_conflicts_is_scanned_for_secrets(self) -> None:
+        self.repo.git("switch", "-q", "-c", "side")
+        self.repo.write("side.txt", f"{SECRET_MARK}\n")
+        self.repo.git("add", "side.txt")
+        self.repo.git("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "Сбоку")
+        self.repo.git("switch", "-q", "main")
+        self.repo.write("main.txt", "главная\n")
+        self.repo.commit("main.txt")
+        result = self.repo.git("merge", "--no-ff", "-m", "Слияние", "side")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.repo.git("rev-list", "--merges", "--count", "HEAD").stdout.strip(), "0")
+
+    def test_commit_is_stopped_without_gitleaks_instead_of_skipping_the_scan(self) -> None:
+        # Только git, sh и Python теста: без gitleaks в PATH хук не пропускает коммит молча
+        bare = self.repo.bin.parent / "bare-bin"
+        bare.mkdir()
+        (bare / "python3").symlink_to(sys.executable)
+        (bare / "git").symlink_to(shutil.which("git"))
+        path = os.pathsep.join([str(bare), "/usr/bin", "/bin"])
+        self.assertIsNone(shutil.which("gitleaks", path=path), "gitleaks в системных папках: проверка не получится")
+        self.repo.env["PATH"] = path
+        self.repo.write("notes.txt", "чисто\n")
+        result = self.repo.commit("notes.txt")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gitleaks", result.stderr)
 
 
 class WordsInMessage(HookCase):

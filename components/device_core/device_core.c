@@ -294,10 +294,12 @@ core_result_t core_handle(core_t *core, const core_event_t *ev, core_out_t *out)
         }
         break;
     case CORE_EV_SERVER_ACK:
-        if (!core->recorded) {
+        // Записи другого включения в буфере нет: он стирается при выключении
+        if (!core->recorded || ev->ack.rec_id.boot != core->boot) {
             return CORE_REJECTED;
         }
-        emit(out, CORE_ACT_BUFFER_ACK)->frame = ev->frame;
+        // Буфер удаляет по паре «запись, кадр»: позднее подтверждение прежней записи не трогает текущую
+        emit(out, CORE_ACT_BUFFER_ACK)->ack = ev->ack;
         break;
     case CORE_EV_ANSWER_START:
         if (core->question != CORE_QUESTION_THINKING) {

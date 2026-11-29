@@ -1,11 +1,14 @@
-// Точка входа: плата подаёт события кнопок, задача ядра решает, что делать, и исполняет действия.
-// Пока исполнитель только пишет действия ядра в журнал: голос, глаза, задний экран, звук и сеть
-// подключаются следующими задачами.
+// Точка входа: плата подаёт события кнопок, сеть подаёт события связи и сообщения сервера, задача ядра
+// решает, что делать. Действия ядра пока только пишутся в журнал. Сообщения серверу несут номер кадра
+// записи, который знает только модуль звука, поэтому отправлять их начнёт исполнитель вместе с ним.
 #include <inttypes.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "core_log.h"
 #include "device_board.h"
 #include "device_core.h"
+#include "device_net.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -18,7 +21,7 @@
 #include "freertos/task.h"
 
 #define TICK_MS 100      // такт ядра: таймер записи, обратный отсчёт и ожидание ответа
-#define EVENT_QUEUE_LEN 16
+#define EVENT_QUEUE_LEN 32
 #define CORE_TASK_STACK 4096
 
 static const char *TAG = "main";
@@ -47,6 +50,35 @@ static void on_board_event(const core_event_t *ev)
     }
 }
 
+// Копия отсчётов кадра ответа в событии из очереди принадлежит очереди и освобождается ровно здесь
+static void event_free(const core_event_t *ev)
+{
+    if (ev->type == CORE_EV_ANSWER_FRAME) {
+        free((void *)ev->answer.samples);
+    }
+}
+
+// Зовётся из задачи сети. Отсчёты кадра ответа живут только до возврата, поэтому в очередь идёт копия;
+// её освобождает задача ядра после обработки.
+static void on_net_event(const core_event_t *ev)
+{
+    core_event_t copy = *ev;
+    if (ev->type == CORE_EV_ANSWER_FRAME) {
+        // Указатель в очереди всегда свой: копия или NULL. Без памяти кадр доходит до ядра битым,
+        // и ядро обрывает ответ, а не играет его с дырой.
+        int16_t *samples = ev->answer.count > 0 ? malloc(ev->answer.count * sizeof(int16_t)) : NULL;
+        if (samples != NULL) {
+            memcpy(samples, ev->answer.samples, ev->answer.count * sizeof(int16_t));
+        }
+        copy.answer.samples = samples;
+        copy.answer.count = samples != NULL ? ev->answer.count : 0;
+    }
+    if (xQueueSend(events, &copy, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        ESP_LOGW(TAG, "event queue is full, server event dropped");
+        event_free(&copy);
+    }
+}
+
 static void handle(const core_event_t *ev)
 {
     static core_out_t out;
@@ -71,6 +103,7 @@ static void core_task(void *arg)
         }
         if (got) {
             handle(&ev);
+            event_free(&ev);
         }
     }
 }
@@ -94,5 +127,10 @@ void app_main(void)
     core_log_actions(&out);
     if (xTaskCreate(core_task, "core", CORE_TASK_STACK, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "core task create failed");
+        return;
+    }
+    // Сеть после ядра: события связи сразу находят очередь и задачу ядра
+    if (device_net_start(on_net_event) != ESP_OK) {
+        ESP_LOGE(TAG, "network start failed");
     }
 }

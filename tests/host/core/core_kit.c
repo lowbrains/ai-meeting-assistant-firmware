@@ -85,9 +85,9 @@ core_result_t kit_buffer_full(void)
     return kit_feed((core_event_t){.type = CORE_EV_BUFFER_FULL});
 }
 
-core_result_t kit_ack(uint32_t frame)
+core_result_t kit_ack(core_id_t rec_id, uint32_t frame)
 {
-    return kit_feed((core_event_t){.type = CORE_EV_SERVER_ACK, .frame = frame});
+    return kit_feed((core_event_t){.type = CORE_EV_SERVER_ACK, .ack = {.rec_id = rec_id, .frame = frame}});
 }
 
 core_result_t kit_answer_start(void)
@@ -252,7 +252,8 @@ bool kit_actions_equal(const core_action_t *a, const core_action_t *b)
     case CORE_ACT_ANSWER_FRAME:
         return a->answer.samples == b->answer.samples && a->answer.count == b->answer.count;
     case CORE_ACT_BUFFER_ACK:
-        return a->frame == b->frame;
+        return a->ack.frame == b->ack.frame && a->ack.rec_id.boot == b->ack.rec_id.boot &&
+               a->ack.rec_id.seq == b->ack.rec_id.seq;
     // Действия без данных. Без default: новый тип действия компилятор заставит разобрать здесь
     case CORE_ACT_EYES_WAKE:
     case CORE_ACT_CAPTURE_STOP:

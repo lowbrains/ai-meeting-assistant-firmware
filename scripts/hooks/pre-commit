@@ -1,3 +1,4 @@
 #!/bin/sh
-# Проверка того, что уйдёт в коммит, по словарю запрещённых слов (scripts/check-words.py).
-exec "$(dirname "$0")/../check-words.py"
+# Проверка того, что уйдёт в коммит: словарь запрещённых слов (scripts/check-words.py) и поиск секретов.
+"$(dirname "$0")/../check-words.py" || exit 1
+exec "$(dirname "$0")/../check-staged-secrets.sh"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Сборка прошивки, как в CI: ESP-IDF v5.5.3 из образа Espressif и ESP-ADF v2.8 по закреплённому коммиту.
+# Сборка прошивки, как в CI: ESP-IDF v5.5.3 из образа Espressif и ESP-ADF v2.8 по закреплённому коммиту,
+# с выдуманными настройками устройства.
 # В CI скрипт работает внутри образа espressif/idf из корня репозитория (.github/workflows/checks.yml).
 # На Mac с уже установленным ESP-ADF: ADF_DIR=~/esp/esp-adf scripts/ci-build.sh
 # Сборка не проходит, если ESP-ADF не на закреплённом коммите, если в нашем коде есть предупреждения
@@ -36,9 +37,13 @@ set -u
 # репозитория чужая (её владелец не root).
 log=$(mktemp)
 lock=$(mktemp)
-trap 'rm -f "$log" "$lock"' EXIT
+fake_settings=$(mktemp)
+trap 'rm -f "$log" "$lock" "$fake_settings"' EXIT
 cp dependencies.lock "$lock"
-idf.py build 2>&1 | tee "$log"
+# Настоящих настроек устройства в CI нет и быть не должно: сборка идёт с выдуманными. На Mac так же,
+# чтобы проверка не зависела от ~/.config; следующая обычная сборка вернёт настоящие.
+python scripts/settings.py fake --out "$fake_settings"
+DEVICE_SETTINGS="$fake_settings" idf.py build 2>&1 | tee "$log"
 
 # Предупреждения компилятора в нашем коде (main и свои компоненты), а не в чужих компонентах.
 warnings=$(grep -E ':[0-9]+:[0-9]+: warning:' "$log" | grep -F -e "$PWD/main/" -e "$PWD/components/" || true)

@@ -1,3 +1,4 @@
 #!/bin/sh
 # Слияние без конфликтов git проверяет этим хуком, а не pre-commit; проверка та же.
-exec "$(dirname "$0")/../check-words.py"
+"$(dirname "$0")/../check-words.py" || exit 1
+exec "$(dirname "$0")/../check-staged-secrets.sh"
