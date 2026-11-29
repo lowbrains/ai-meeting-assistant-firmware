@@ -121,6 +121,29 @@ static void test_pieces_out_of_order_or_too_many_bytes_are_dropped(void)
     TEST_ASSERT_TRUE(link_session_ready(&session));
 }
 
+static void test_message_length_changed_between_pieces_is_dropped(void)
+{
+    // Первый кусок обещает маленькое сообщение, второй объявляет его огромным: буфер сборки не переполняется
+    static uint8_t piece[CONTRACT_SERVER_MSG_MAX * 2];
+    memset(piece, 0x55, sizeof(piece));
+    piece[0] = CONTRACT_VERSION;
+    piece[1] = CONTRACT_ERROR;
+    link_session_receive(&session, true, piece, 4, 0, 6);
+    link_session_receive(&session, true, piece, sizeof(piece), 4, sizeof(piece) + 4);
+    TEST_ASSERT_EQUAL(0, new_events());
+
+    // Длина сменилась, но кусок сам по себе мал: сообщение всё равно не собрано
+    link_session_receive(&session, true, piece, 4, 0, 6);
+    link_session_receive(&session, true, piece, 4, 4, 8);
+    TEST_ASSERT_EQUAL(0, new_events());
+
+    link_session_receive(&session, true, NULL, 4, 0, 4);
+    TEST_ASSERT_EQUAL_MESSAGE(0, new_events(), "no data");
+    TEST_ASSERT_TRUE(link_session_ready(&session));
+    kit_server_vector("server ack");
+    TEST_ASSERT_EQUAL(1, new_events());
+}
+
 static void test_broken_frame_inside_answer_reaches_core_as_broken_frame(void)
 {
     kit_server_vector("server answer_start");
@@ -190,6 +213,7 @@ int main(void)
     RUN_TEST(test_broken_unknown_text_and_oversized_messages_are_dropped_and_link_stays);
     RUN_TEST(test_message_in_pieces_is_assembled_once);
     RUN_TEST(test_pieces_out_of_order_or_too_many_bytes_are_dropped);
+    RUN_TEST(test_message_length_changed_between_pieces_is_dropped);
     RUN_TEST(test_broken_frame_inside_answer_reaches_core_as_broken_frame);
     RUN_TEST(test_answer_frame_longer_than_100_ms_breaks_answer);
     RUN_TEST(test_answer_longer_than_60_seconds_is_cut);

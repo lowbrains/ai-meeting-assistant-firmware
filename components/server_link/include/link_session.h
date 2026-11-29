@@ -51,6 +51,7 @@ typedef struct {
 
     uint8_t in[CONTRACT_SERVER_MSG_MAX]; // сборка входящего сообщения из кусков
     size_t in_len;
+    size_t in_total;      // длина сообщения по первому куску
     bool in_dropping;     // сообщение отбрасывается до конца: не помещается или куски не по порядку
     bool in_answer_frame; // по первому куску это кадр ответа
 

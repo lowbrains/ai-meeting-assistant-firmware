@@ -16,6 +16,7 @@ void link_session_init(link_session_t *s, const link_io_t *io, const char *devic
 static void reset_input(link_session_t *s)
 {
     s->in_len = 0;
+    s->in_total = 0;
     s->in_dropping = false;
     s->in_answer_frame = false;
 }
@@ -169,22 +170,26 @@ void link_session_receive(link_session_t *s, bool binary, const uint8_t *data, s
     if (s->state == LINK_OFFLINE) {
         return;
     }
+    const bool piece_ok = data != NULL && len <= total && offset <= total - len;
     if (offset == 0) {
         reset_input(s);
+        s->in_total = total;
         s->in_dropping = !binary || total > sizeof(s->in);
-        s->in_answer_frame = binary && len >= 2 && data[0] == CONTRACT_VERSION && data[1] == CONTRACT_ANSWER_FRAME;
-    } else if (offset != s->in_len) {
-        // Кусок не там, где кончился прежний: сообщение не собрать
+        s->in_answer_frame = piece_ok && binary && len >= 2 && data[0] == CONTRACT_VERSION &&
+                             data[1] == CONTRACT_ANSWER_FRAME;
+    } else if (offset != s->in_len || total != s->in_total) {
+        // Кусок не там, где кончился прежний, или длина сообщения сменилась: сообщение не собрать
         s->in_dropping = true;
     }
-    if (data == NULL || len > total || offset > total - len) {
+    // Каждый кусок сверяется с буфером сборки сам: длина из первого куска ничего не гарантирует
+    if (!piece_ok || offset + len > sizeof(s->in)) {
         s->in_dropping = true;
     }
     if (!s->in_dropping) {
         memcpy(s->in + offset, data, len);
         s->in_len = offset + len;
     }
-    if (data == NULL || offset + len >= total) {
+    if (!piece_ok || offset + len >= total) {
         on_message(s, !s->in_dropping && s->in_len == total);
         reset_input(s);
     }
