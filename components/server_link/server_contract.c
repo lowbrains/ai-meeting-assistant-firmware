@@ -76,10 +76,11 @@ size_t contract_encode_hello(const char *device_id, const uint8_t proof[CONTRACT
     if (!contract_device_id_ok(device_id) || proof == NULL) {
         return 0;
     }
-    const size_t id_len = strlen(device_id);
+    // Идентификатор в поле фиксированной длины, остаток поля нули
+    uint8_t id_field[CONTRACT_DEVICE_ID_MAX] = {0};
+    memcpy(id_field, device_id, strlen(device_id));
     writer_t w = start(buf, cap, CONTRACT_HELLO);
-    put_u8(&w, (uint8_t)id_len);
-    put(&w, device_id, id_len);
+    put(&w, id_field, sizeof(id_field));
     put(&w, proof, CONTRACT_PROOF_LEN);
     return finish(&w);
 }

@@ -73,6 +73,12 @@ class DeviceMessages(unittest.TestCase):
         self.assertEqual((stopped.type, stopped.id, stopped.reason, stopped.frame),
                          ("rec_stopped", REC, "button", 1000))
 
+    def test_hello_with_garbage_after_device_id_is_refused(self) -> None:
+        hello = bytearray(vector("device hello"))
+        hello[2 + 10] = ord("x")  # после нулей поля снова знак
+        with self.assertRaises(ValueError):
+            c.decode_device(bytes(hello))
+
     def test_broken_and_unknown_device_messages_are_refused(self) -> None:
         good = vector("device rec_stopped")
         for broken in (b"", good[:1], bytes([2]) + good[1:], good[:1] + b"\x99" + good[2:], good[:-1],

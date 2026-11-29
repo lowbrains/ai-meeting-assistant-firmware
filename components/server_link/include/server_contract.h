@@ -64,6 +64,7 @@ typedef struct {
 bool contract_device_id_ok(const char *device_id);
 
 // Кодирование: число записанных байт или 0, если поля недопустимы или места в buf не хватает.
+// Приветствие: идентификатор устройства в поле CONTRACT_DEVICE_ID_MAX байт, остаток поля нули, затем подпись.
 size_t contract_encode_hello(const char *device_id, const uint8_t proof[CONTRACT_PROOF_LEN], uint8_t *buf,
                              size_t cap);
 // Сообщение ядра серверу. frame: номер кадра записи для отметок вопроса и последний кадр для остановки.

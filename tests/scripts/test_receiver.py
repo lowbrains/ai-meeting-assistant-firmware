@@ -91,7 +91,7 @@ class ReceiverCase(unittest.TestCase):
         nonce = challenge[2:]
         device_id = device_id or self.device_id
         proof = c.proof(key or self.key, nonce, device_id)
-        client.send(bytes([c.VERSION, c.HELLO, len(device_id)]) + device_id.encode() + proof)
+        client.send(bytes([c.VERSION, c.HELLO]) + device_id.encode().ljust(c.DEVICE_ID_LEN, b"\0") + proof)
         return nonce
 
     def accepted(self) -> Client:

@@ -26,13 +26,13 @@ static void test_challenge_is_answered_with_hello_signed_by_device_key(void)
 
     size_t len;
     const uint8_t *hello = kit_sent(0, &len);
-    const size_t id_len = strlen(KIT_DEVICE_ID);
-    TEST_ASSERT_EQUAL(3 + id_len + CONTRACT_PROOF_LEN, len);
+    TEST_ASSERT_EQUAL(2 + CONTRACT_DEVICE_ID_MAX + CONTRACT_PROOF_LEN, len);
     TEST_ASSERT_EQUAL_HEX8(CONTRACT_VERSION, hello[0]);
     TEST_ASSERT_EQUAL_HEX8(CONTRACT_HELLO, hello[1]);
-    TEST_ASSERT_EQUAL_MEMORY(KIT_DEVICE_ID, hello + 3, id_len);
+    TEST_ASSERT_EQUAL_MEMORY(KIT_DEVICE_ID, hello + 2, strlen(KIT_DEVICE_ID));
+    const uint8_t *proof = hello + 2 + CONTRACT_DEVICE_ID_MAX;
     for (size_t i = 0; i < CONTRACT_PROOF_LEN; i++) {
-        TEST_ASSERT_EQUAL_HEX8((uint8_t)(challenge[2 + i] + i), hello[3 + id_len + i]);
+        TEST_ASSERT_EQUAL_HEX8((uint8_t)(challenge[2 + i] + i), proof[i]);
     }
     TEST_ASSERT_EQUAL_MESSAGE(0, kit_event_count(), "link is up before the server accepted the device");
 }

@@ -17,6 +17,7 @@ VERSION = 1
 ANSWER_FRAME_MAX_SAMPLES = 1600  # кадр ответа не длиннее 100 мс при 16 кГц
 AUDIO_MAX_SAMPLES = 1600
 NONCE_LEN = 32
+DEVICE_ID_LEN = 32
 PROOF_LEN = 32
 DEVICE_ID = re.compile(rb"[A-Za-z0-9._-]{1,32}")
 
@@ -109,13 +110,12 @@ def decode_device(data: bytes) -> DeviceMessage:
         raise ValueError("не сообщение контракта этой версии")
     kind, body = data[1], data[2:]
     if kind == HELLO:
-        if not body:
-            raise ValueError("пустое приветствие")
-        id_len = body[0]
-        device_id = body[1:1 + id_len]
-        if len(body) != 1 + id_len + PROOF_LEN or not DEVICE_ID.fullmatch(device_id):
+        # Идентификатор в поле 32 байта, остаток поля нули; после первого нуля только нули
+        field = body[:DEVICE_ID_LEN]
+        device_id = field.rstrip(b"\0")
+        if len(body) != DEVICE_ID_LEN + PROOF_LEN or b"\0" in device_id or not DEVICE_ID.fullmatch(device_id):
             raise ValueError("приветствие не по контракту")
-        return DeviceMessage("hello", device_id=device_id.decode("ascii"), proof=body[1 + id_len:])
+        return DeviceMessage("hello", device_id=device_id.decode("ascii"), proof=body[DEVICE_ID_LEN:])
     if kind == REC_STARTED:
         if len(body) != 13:
             raise ValueError("«запись начата» не по контракту")
