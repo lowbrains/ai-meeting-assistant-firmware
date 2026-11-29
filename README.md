@@ -218,7 +218,8 @@ scripts/receiver.py serve --tls build/receiver/tls --answer ответ.wav
 | Подключение | запустить приёмник, включить плату | `net: server accepted the device, link is up` |
 | Обрыв сервера | остановить приёмник (Ctrl+C) | `link to server lost, reconnecting` |
 | Возврат связи | снова запустить приёмник | через несколько секунд снова `link is up` |
-| Обрыв Wi-Fi | выключить точку доступа или Wi-Fi роутера | `wifi disconnected` и не позже чем через 20 секунд `link to server lost`; после включения связь возвращается сама |
+| Сервер замолчал | заморозить приёмник: `kill -STOP <pid приёмника>`, через 45 секунд `kill -CONT` (так выглядит для устройства пропавший Wi-Fi) | не позже чем через 20 секунд `no PONG received` и `link to server lost`; после разморозки связь возвращается сама |
+| Обрыв Wi-Fi | выключить точку доступа | `wifi disconnected`, затем то же, что при молчании сервера; после включения связь возвращается сама |
 | Чужой сервер | `scripts/receiver.py cert --dir build/receiver/other`, затем `scripts/receiver.py serve --tls build/receiver/other` | `does not match the pinned fingerprint`, `link is up` нет |
 | Открытая сеть | точка доступа без пароля с тем же именем сети | плата к ней не подключается: порог Wi-Fi WPA2 |
 
