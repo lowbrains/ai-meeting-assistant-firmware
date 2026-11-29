@@ -1,4 +1,4 @@
-# Проверки на каждый PR: тесты, сборка прошивки, поиск секретов и словарь запрещённых слов. В main только через PR,
+# Проверки на каждый PR: тесты, сборка прошивки, поиск секретов, словарь запрещённых слов и анализ кода на C. В main только через PR,
 # у которого все проверки зелёные: сливает scripts/merge.sh, прямой пуш в main не пускает хук pre-push.
 # Действия и образы закреплены по хешу, токен только на чтение, учётные данные после checkout не сохраняются.
 name: Проверки
@@ -78,3 +78,27 @@ jobs:
           scripts/check-words.py --words "$words" --redact --range "$RANGE" || status=1
           rm -f "$words"
           exit "$status"
+
+  code:
+    name: Анализ кода
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Версия анализатора из Ubuntu 24.04; другая останавливает проверку (scripts/check-code.sh)
+      CPPCHECK_VERSION: "2.13.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Анализатор cppcheck
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends cppcheck
+      # Анализ, который не находит заведомую ошибку, ничего не доказывает
+      - name: Самопроверка на заведомой ошибке
+        run: |
+          if out=$(scripts/check-code.sh tests/code/planted_overrun.c 2>&1); then
+            echo "Анализ не нашёл заведомую ошибку" >&2
+            exit 1
+          fi
+          echo "$out" | grep -q arrayIndexOutOfBounds
+      - name: Наш код на C
+        run: scripts/check-code.sh

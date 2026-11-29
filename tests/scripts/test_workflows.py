@@ -79,7 +79,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(name):
                 self.assertNotIn("pull_request_target", "\n".join(lines))
 
-    def test_every_pull_request_runs_tests_build_secret_scan_and_dictionary(self) -> None:
+    def test_every_pull_request_runs_tests_build_secret_scan_dictionary_and_code_analysis(self) -> None:
         text = "\n".join("\n".join(lines) for lines in self.files.values())
         self.assertRegex(text, r"(?m)^on:\n\s+pull_request:")
         for command in (
@@ -89,6 +89,8 @@ class Workflows(unittest.TestCase):
             "scripts/check-secrets.sh",
             "scripts/check-words.py",
             "secrets.FORBIDDEN_WORDS",
+            "scripts/check-code.sh tests/code/planted_overrun.c",
+            "CPPCHECK_VERSION",
         ):
             with self.subTest(command):
                 self.assertIn(command, text)
