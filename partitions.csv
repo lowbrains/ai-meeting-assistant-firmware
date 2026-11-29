@@ -1,0 +1,7 @@
+# Разделы флеш-памяти 8 МБ. nvs и phy_init на прежних местах: настройки Wi-Fi в nvs переживают смену таблицы.
+# cues: образ реплик components/device_cues/cues.bin, прошивается вместе с приложением (flash_args).
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+factory,  app,  factory, 0x10000,  0x200000,
+cues,     data, 0x40,    0x210000, 0x100000,

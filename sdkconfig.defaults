@@ -3,9 +3,9 @@ CONFIG_IDF_TARGET="esp32"
 CONFIG_ESP_LYRAT_V4_3_BOARD=y
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 CONFIG_SPIRAM=y
-# Раздел приложения 1,5 МБ: Wi-Fi и TLS заняли почти весь прежний 1 МБ. Свою таблицу с разделом
-# под реплики заводит модуль реплик.
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+# Своя таблица разделов: приложение 2 МБ (Wi-Fi и TLS заняли почти весь прежний 1 МБ) и раздел реплик 1 МБ
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
 # Как в примерах ESP-ADF: такт FreeRTOS 1 мс и старый API FreeRTOS, которым пользуется ADF
 CONFIG_FREERTOS_HZ=1000

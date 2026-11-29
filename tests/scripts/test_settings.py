@@ -42,6 +42,7 @@ int main(void) {
            device_settings.server_uri, device_settings.device_id);
     hex(device_settings.server_cert_sha256, DEVICE_SETTINGS_SHA256_LEN);
     hex(device_settings.device_key, DEVICE_SETTINGS_KEY_LEN);
+    printf("%u\n", (unsigned)device_settings.speaker_volume);
     return 0;
 }
 """
@@ -92,7 +93,7 @@ class Generate(SettingsCase):
         result = self.generate()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.compiled_values(), [
-            VALID["WIFI_SSID"], PASSWORD, VALID["SERVER_URI"], "room-7", "ab" * 32, KEY,
+            VALID["WIFI_SSID"], PASSWORD, VALID["SERVER_URI"], "room-7", "ab" * 32, KEY, "60",
         ])
 
     def test_secrets_are_not_written_as_text_into_the_source(self) -> None:
@@ -234,6 +235,28 @@ class Init(SettingsCase):
         with self.assertRaises(SystemExit):
             module.init(self.settings, cert=cert, force=False, ask=ask, ask_secret=lambda _: next(typed))
         self.assertFalse(self.settings.exists())
+
+
+class Volume(SettingsCase):
+    def test_speaker_volume_from_settings_reaches_firmware(self) -> None:
+        self.write({**VALID, "SPEAKER_VOLUME": "75"})
+        result = self.generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.compiled_values()[-1], "75")
+
+    def test_settings_without_volume_play_at_sixty(self) -> None:
+        # Настройки, созданные до громкости, сборку не останавливают
+        self.write(VALID)
+        self.assertEqual(self.generate().returncode, 0)
+        self.assertEqual(self.compiled_values()[-1], "60")
+
+    def test_volume_outside_zero_to_hundred_is_refused(self) -> None:
+        for value in ("101", "-1", "loud", "", "7.5"):
+            with self.subTest(value=value):
+                self.write({**VALID, "SPEAKER_VOLUME": value})
+                result = self.generate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("SPEAKER_VOLUME", result.stderr)
 
 
 class Fake(SettingsCase):

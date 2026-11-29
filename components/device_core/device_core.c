@@ -342,6 +342,12 @@ core_result_t core_handle(core_t *core, const core_event_t *ev, core_out_t *out)
         check_outage_limit(core, out);
         check_answer_deadline(core, out);
         break;
+    case CORE_EV_SOUND_DONE:
+        // Реплики не накладываются: очередь держит проигрыватель. Ядру конец реплики пока ничего не меняет.
+        if ((unsigned)ev->sound >= CORE_SOUND_COUNT) {
+            return CORE_REJECTED;
+        }
+        break;
     default:
         return CORE_REJECTED;
     }

@@ -35,6 +35,19 @@ typedef struct {
     size_t count;
 } core_samples_t;
 
+// Реплики и сигнал: заранее озвученный звук из памяти устройства
+typedef enum {
+    CORE_SOUND_GREETING,          // «Здравствуйте, ассистент готов к работе.»
+    CORE_SOUND_REC_START,         // «Записываю. Говорите свободно.»
+    CORE_SOUND_REC_STOP_PROTOCOL, // «Запись завершена. Формирую протокол.»
+    CORE_SOUND_REC_STOP_SHORT,    // «Запись завершена. Она короче двух минут, протокол не нужен.»
+    CORE_SOUND_LINK_LOST,         // «Потеряна связь с сервером. Запись продолжаю.»
+    CORE_SOUND_LINK_STOP,         // «Связь с сервером не восстановилась. Запись остановлена.»
+    CORE_SOUND_ANSWER_FAILED,     // «Не получилось ответить. Попробуйте ещё раз.»
+    CORE_SOUND_ASK_TONE,          // короткий тихий сигнал при нажатии «Вопросы»
+    CORE_SOUND_COUNT,             // число реплик и сигналов, не звук
+} core_sound_t;
+
 typedef enum {
     CORE_EV_REC_PRESS,      // нажата кнопка «Запись»
     CORE_EV_ASK_PRESS,      // нажата кнопка «Вопросы»
@@ -49,6 +62,7 @@ typedef enum {
     CORE_EV_PROTOCOL_READY, // протокол записи rec_id готов
     CORE_EV_SERVER_ERROR,   // сервер сообщил об ошибке кодом без подробностей
     CORE_EV_TICK,           // прошло elapsed_ms миллисекунд
+    CORE_EV_SOUND_DONE,     // реплика или сигнал sound доиграли
 } core_event_type_t;
 
 typedef struct {
@@ -59,20 +73,9 @@ typedef struct {
         core_id_t rec_id;      // CORE_EV_PROTOCOL_READY
         uint32_t error_code;   // CORE_EV_SERVER_ERROR
         uint32_t elapsed_ms;   // CORE_EV_TICK
+        core_sound_t sound;    // CORE_EV_SOUND_DONE
     };
 } core_event_t;
-
-// Реплики и сигнал: заранее озвученный звук из памяти устройства
-typedef enum {
-    CORE_SOUND_GREETING,          // «Здравствуйте, ассистент готов к работе.»
-    CORE_SOUND_REC_START,         // «Записываю. Говорите свободно.»
-    CORE_SOUND_REC_STOP_PROTOCOL, // «Запись завершена. Формирую протокол.»
-    CORE_SOUND_REC_STOP_SHORT,    // «Запись завершена. Она короче двух минут, протокол не нужен.»
-    CORE_SOUND_LINK_LOST,         // «Потеряна связь с сервером. Запись продолжаю.»
-    CORE_SOUND_LINK_STOP,         // «Связь с сервером не восстановилась. Запись остановлена.»
-    CORE_SOUND_ANSWER_FAILED,     // «Не получилось ответить. Попробуйте ещё раз.»
-    CORE_SOUND_ASK_TONE,          // короткий тихий сигнал при нажатии «Вопросы»
-} core_sound_t;
 
 typedef enum {
     CORE_LOOK_IDLE,   // моргают и оглядываются
