@@ -21,7 +21,7 @@ SCRIPT = ROOT / "scripts" / "settings.py"
 HEADER_DIR = ROOT / "components" / "device_settings" / "include"
 
 # Выдуманные значения: ключ и пароль собираются кодом, чтобы поиск секретов не принял их за настоящие.
-KEY = "0123456789abcdef" * 4
+KEY = bytes(range(16)).hex() * 2
 FINGERPRINT = ":".join(["AB"] * 32)
 PASSWORD = "pass-" + "word" * 3 + ' "q" \\ end'
 VALID = {

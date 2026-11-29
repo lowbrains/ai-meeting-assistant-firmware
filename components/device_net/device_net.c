@@ -198,11 +198,13 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
     case WEBSOCKET_EVENT_CONNECTED:
         ESP_LOGI(TAG, "TLS connection with pinned server, waiting for challenge");
         cmd.type = CMD_CONNECTED;
-        break;
+        post(&cmd);
+        return;
     case WEBSOCKET_EVENT_DISCONNECTED:
     case WEBSOCKET_EVENT_CLOSED:
         cmd.type = CMD_DISCONNECTED;
-        break;
+        post(&cmd);
+        return;
     case WEBSOCKET_EVENT_DATA:
         // В сеанс идут сообщения из одного кадра WebSocket: двоичные и текстовые (текст он отбросит).
         // Дроблёное на кадры сообщение контракт не использует: его первый кадр и продолжения отбрасываются,
@@ -222,7 +224,9 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
             return;
         }
         memcpy(cmd.in.data, ev->data_ptr, cmd.in.len);
-        break;
+        // Копия переходит задаче сети; не дошла до очереди, значит её освобождает post
+        post(&cmd);
+        return;
     case WEBSOCKET_EVENT_ERROR:
         // Поля TLS клиент заполняет только для ошибок транспорта; в остальных случаях там случайные значения
         if (ev->error_handle.error_type == WEBSOCKET_ERROR_TYPE_TCP_TRANSPORT) {
@@ -236,7 +240,6 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
     default:
         return;
     }
-    post(&cmd);
 }
 
 static void run_command(const cmd_t *cmd)
