@@ -3,7 +3,7 @@
 // подключаются следующими задачами.
 #include <inttypes.h>
 
-#include "action_log.h"
+#include "core_log.h"
 #include "device_board.h"
 #include "device_core.h"
 #include "esp_app_desc.h"
@@ -50,10 +50,9 @@ static void on_board_event(const core_event_t *ev)
 static void handle(const core_event_t *ev)
 {
     static core_out_t out;
-    if (core_handle(&core, ev, &out) == CORE_REJECTED) {
-        ESP_LOGW(TAG, "event %d rejected", (int)ev->type);
-    }
-    action_log(&out);
+    const core_result_t result = core_handle(&core, ev, &out);
+    core_log_event(ev, result);
+    core_log_actions(&out);
 }
 
 static void core_task(void *arg)
@@ -92,7 +91,7 @@ void app_main(void)
     const uint64_t boot = ((uint64_t)esp_random() << 32) | esp_random();
     static core_out_t out;
     core_init(&core, boot, &out);
-    action_log(&out);
+    core_log_actions(&out);
     if (xTaskCreate(core_task, "core", CORE_TASK_STACK, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "core task create failed");
     }

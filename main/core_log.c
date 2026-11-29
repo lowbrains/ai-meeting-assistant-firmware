@@ -1,5 +1,5 @@
-// Журнал действий ядра: одна строка на действие.
-#include "action_log.h"
+// Журнал ядра: события и решения ядра, строка на каждое.
+#include "core_log.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -7,6 +7,39 @@
 #include "esp_log.h"
 
 static const char *TAG = "core";
+
+static const char *event_name(core_event_type_t type)
+{
+    switch (type) {
+    case CORE_EV_REC_PRESS:
+        return "rec_press";
+    case CORE_EV_ASK_PRESS:
+        return "ask_press";
+    case CORE_EV_ASK_RELEASE:
+        return "ask_release";
+    case CORE_EV_LINK_UP:
+        return "link_up";
+    case CORE_EV_LINK_DOWN:
+        return "link_down";
+    case CORE_EV_BUFFER_FULL:
+        return "buffer_full";
+    case CORE_EV_SERVER_ACK:
+        return "server_ack";
+    case CORE_EV_ANSWER_START:
+        return "answer_start";
+    case CORE_EV_ANSWER_FRAME:
+        return "answer_frame";
+    case CORE_EV_ANSWER_END:
+        return "answer_end";
+    case CORE_EV_PROTOCOL_READY:
+        return "protocol_ready";
+    case CORE_EV_SERVER_ERROR:
+        return "server_error";
+    case CORE_EV_TICK:
+        return "tick";
+    }
+    return "?";
+}
 
 static const char *sound_name(core_sound_t sound)
 {
@@ -151,7 +184,16 @@ static void log_action(const core_action_t *a)
     }
 }
 
-void action_log(const core_out_t *out)
+void core_log_event(const core_event_t *ev, core_result_t result)
+{
+    if (result == CORE_REJECTED) {
+        ESP_LOGW(TAG, "event %s rejected", event_name(ev->type));
+    } else if (ev->type != CORE_EV_TICK) {
+        ESP_LOGI(TAG, "event %s", event_name(ev->type));
+    }
+}
+
+void core_log_actions(const core_out_t *out)
 {
     for (size_t i = 0; i < out->count; i++) {
         log_action(&out->actions[i]);
