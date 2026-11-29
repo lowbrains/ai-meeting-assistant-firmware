@@ -176,6 +176,70 @@ class Recording(ReceiverCase):
         samples = [int.from_bytes(frames[i:i + 2], "little", signed=True) for i in range(0, len(frames), 2)]
         self.assertEqual(samples, [1, 2, 3, -4, 5])
 
+    def start(self, client: Client, rec=REC) -> None:
+        client.send(bytes([c.VERSION, c.REC_STARTED]) + rec.boot.to_bytes(8, "little")
+                    + rec.seq.to_bytes(4, "little") + b"\x00")
+
+    def wav_samples(self, expected_count: int, rec=REC) -> list[int]:
+        path = self.out / f"{rec.name()}.wav"
+        deadline = time.monotonic() + 5
+        frames = b""
+        while time.monotonic() < deadline:
+            try:
+                with wave.open(str(path), "rb") as file:
+                    frames = file.readframes(file.getnframes())
+                if len(frames) == 2 * expected_count:
+                    break
+            except (FileNotFoundError, EOFError, wave.Error):
+                pass
+            time.sleep(0.05)
+        return [int.from_bytes(frames[i:i + 2], "little", signed=True) for i in range(0, len(frames), 2)]
+
+    def test_recording_continues_across_reconnection(self) -> None:
+        client = self.accepted()
+        self.start(client)
+        client.send(encode_audio(REC, 1, [1, 2]))
+        self.assertEqual(client.recv(), c.ack(REC, 1))
+        client.close()
+
+        again = self.accepted()
+        again.send(encode_audio(REC, 2, [3]))
+        self.assertEqual(again.recv(), c.ack(REC, 2), "frame after reconnection is not acked")
+        again.send(encode_mark(c.REC_STOPPED, REC, 2, 2))
+        self.assertEqual(self.wav_samples(3), [1, 2, 3])
+        self.assertFalse(list(self.out.glob("question-*.wav")), "recording audio taken for a question")
+
+    def test_repeated_frame_is_acked_but_written_once(self) -> None:
+        client = self.accepted()
+        self.start(client)
+        client.send(encode_audio(REC, 1, [1, 2]))
+        client.recv()
+        client.send(encode_audio(REC, 1, [1, 2]))
+        self.assertEqual(client.recv(), c.ack(REC, 1))
+        client.send(encode_mark(c.REC_STOPPED, REC, 1, 1))
+        self.assertEqual(self.wav_samples(2), [1, 2])
+
+    def test_repeated_start_does_not_erase_recording(self) -> None:
+        client = self.accepted()
+        self.start(client)
+        client.send(encode_audio(REC, 1, [7]))
+        client.recv()
+        self.start(client)
+        client.send(encode_audio(REC, 2, [8]))
+        client.recv()
+        client.send(encode_mark(c.REC_STOPPED, REC, 1, 2))
+        self.assertEqual(self.wav_samples(2), [7, 8])
+
+    def test_frames_resent_after_stop_are_acked_and_kept(self) -> None:
+        client = self.accepted()
+        self.start(client)
+        client.send(encode_audio(REC, 1, [1]))
+        client.recv()
+        client.send(encode_mark(c.REC_STOPPED, REC, 2, 2))
+        client.send(encode_audio(REC, 2, [2]))
+        self.assertEqual(client.recv(), c.ack(REC, 2))
+        self.assertEqual(self.wav_samples(2), [1, 2])
+
     def test_broken_message_is_dropped_and_receiver_keeps_working(self) -> None:
         client = self.accepted()
         client.send(b"\x01\x99garbage")

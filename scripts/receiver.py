@@ -25,10 +25,11 @@ import ssl
 import struct
 import sys
 import wave
+from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import contract as c  # noqa: E402
+import contract  # noqa: E402
 import settings  # noqa: E402
 
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -60,12 +61,7 @@ def make_cert(folder: Path) -> str:
                                 serialization.NoEncryption())
     settings.write_private(folder / "key.pem", key_pem.decode("ascii"))
     (folder / "cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    return fingerprint(folder / "cert.pem")
-
-
-def fingerprint(cert: Path) -> str:
-    der = ssl.PEM_cert_to_DER_cert(cert.read_text())
-    return hashlib.sha256(der).hexdigest()
+    return settings.cert_fingerprint(folder / "cert.pem")
 
 
 def load_answer(path: Path) -> list[int]:
@@ -161,15 +157,47 @@ class WebSocket:
             pass
 
 
+@dataclass
+class Stream:
+    """Звук записи или отдельного вопроса. Живёт в приёмнике, а не в соединении: после обрыва запись
+    продолжается, накопленное устройство досылает. Кадр узнаётся по паре «поток, номер»."""
+
+    path: Path
+    recording: bool
+    samples: bytearray = field(default_factory=bytearray)
+    frames: set[int] = field(default_factory=set)
+    stopped: bool = False  # запись остановлена: досланные кадры сразу попадают в файл
+
+    def save(self) -> None:
+        """WAV целиком заново: так поздние кадры после остановки тоже попадают в файл."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        part = self.path.with_suffix(".part")
+        with wave.open(str(part), "wb") as file:
+            file.setnchannels(1)
+            file.setsampwidth(2)
+            file.setframerate(16000)
+            file.writeframes(bytes(self.samples))
+        part.replace(self.path)
+
+
 class Receiver:
     def __init__(self, device_id: str, key: bytes, out: Path, path: str, answer: list[int] | None) -> None:
         self.device_id, self.key, self.out, self.path, self.answer = device_id, key, out, path, answer
+        self.streams: dict[contract.RecId, Stream] = {}
+
+    def stream(self, rec: contract.RecId, recording: bool) -> Stream:
+        if rec not in self.streams:
+            prefix = "" if recording else "question-"
+            self.streams[rec] = Stream(self.out / f"{prefix}{rec.name()}.wav", recording)
+        return self.streams[rec]
+
+    def save_all(self) -> None:
+        for stream in self.streams.values():
+            stream.save()
 
     async def connection(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
         ws = WebSocket(reader, writer)
-        files: dict[c.RecId, wave.Wave_write] = {}
-        recordings: set[c.RecId] = set()  # потоки записей; прочие потоки звука это вопросы без записи
         try:
             if not await asyncio.wait_for(ws.handshake(self.path), HELLO_TIMEOUT_S):
                 return
@@ -177,103 +205,95 @@ class Receiver:
                 return
             while True:
                 binary, data = await ws.receive()
-                await self.handle(ws, files, recordings, binary, data)
+                await self.handle(ws, binary, data)
         except (ConnectionError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError,
                 ssl.SSLError) as error:
             log(f"{peer}: connection closed ({error.__class__.__name__})")
         finally:
-            for file in files.values():
-                file.close()
+            # Записанное до обрыва уже в файлах; запись продолжится в тех же потоках
+            self.save_all()
             writer.close()
 
     async def authenticate(self, ws: WebSocket, peer) -> bool:
-        nonce = secrets.token_bytes(c.NONCE_LEN)
-        await ws.send(c.challenge(nonce))
+        nonce = secrets.token_bytes(contract.NONCE_LEN)
+        await ws.send(contract.challenge(nonce))
         binary, data = await asyncio.wait_for(ws.receive(), HELLO_TIMEOUT_S)
         try:
-            hello = c.decode_device(data) if binary else None
+            hello = contract.decode_device(data) if binary else None
         except ValueError:
             hello = None
         if hello is None or hello.type != "hello":
             log(f"{peer}: rejected, first message is not hello")
         elif hello.device_id != self.device_id:
             log(f"{peer}: rejected, unknown device")
-        elif not hmac.compare_digest(hello.proof, c.proof(self.key, nonce, hello.device_id)):
+        elif not hmac.compare_digest(hello.proof, contract.proof(self.key, nonce, hello.device_id)):
             log(f"{peer}: rejected, wrong key of device {hello.device_id}")
         else:
-            await ws.send(c.welcome())
+            await ws.send(contract.welcome())
             log(f"{peer}: device {hello.device_id} accepted")
             return True
         await ws.close(1008)
         return False
 
-    def wav(self, files: dict[c.RecId, wave.Wave_write], rec: c.RecId, prefix: str = "") -> wave.Wave_write:
-        if rec not in files:
-            self.out.mkdir(parents=True, exist_ok=True)
-            file = wave.open(str(self.out / f"{prefix}{rec.name()}.wav"), "wb")
-            file.setnchannels(1)
-            file.setsampwidth(2)
-            file.setframerate(16000)
-            files[rec] = file
-        return files[rec]
-
-    async def handle(self, ws: WebSocket, files: dict[c.RecId, wave.Wave_write], recordings: set[c.RecId],
-                     binary: bool, data: bytes) -> None:
+    async def handle(self, ws: WebSocket, binary: bool, data: bytes) -> None:
         if not binary:
             log(f"dropped text message of {len(data)} bytes")
             return
         try:
-            msg = c.decode_device(data)
+            msg = contract.decode_device(data)
         except ValueError as error:
             log(f"dropped message of {len(data)} bytes: {error}")
             return
         if msg.type == "rec_started":
+            # Повторное «запись начата» после обрыва не начинает файл заново
             log(f"recording {msg.id.name()} started{' offline' if msg.offline else ''}")
-            recordings.add(msg.id)
-            self.wav(files, msg.id)
+            self.stream(msg.id, recording=True)
         elif msg.type == "audio":
-            recording = msg.id in recordings
-            file = self.wav(files, msg.id, "" if recording else "question-")
-            file.writeframes(struct.pack(f"<{len(msg.samples)}h", *msg.samples))
-            if recording:
-                await ws.send(c.ack(msg.id, msg.frame))
+            stream = self.stream(msg.id, recording=False)
+            if msg.frame not in stream.frames:
+                stream.frames.add(msg.frame)
+                stream.samples += struct.pack(f"<{len(msg.samples)}h", *msg.samples)
+                if stream.stopped:
+                    stream.save()
+            # Повторный кадр тоже подтверждается: устройство досылает то, что не дошло до подтверждения
+            if stream.recording:
+                await ws.send(contract.ack(msg.id, msg.frame))
         elif msg.type == "question_started":
             log(f"question {msg.id.name()} started, in recording: {msg.in_recording}, frame {msg.frame}")
         elif msg.type == "question_ended":
             log(f"question {msg.id.name()} ended, frame {msg.frame}")
-            if not msg.in_recording and msg.id in files:
-                files.pop(msg.id).close()
+            if not msg.in_recording and msg.id in self.streams:
+                self.streams[msg.id].save()
             if self.answer is not None:
                 await self.send_answer(ws)
         elif msg.type == "rec_stopped":
-            recordings.discard(msg.id)
-            file = files.pop(msg.id, None)
-            seconds = file.getnframes() / 16000 if file else 0
-            if file:
-                file.close()
-            log(f"recording {msg.id.name()} stopped by {msg.reason}, last frame {msg.frame}, {seconds:.1f} s")
+            stream = self.stream(msg.id, recording=True)
+            stream.stopped = True
+            stream.save()
+            log(f"recording {msg.id.name()} stopped by {msg.reason}, last frame {msg.frame}, "
+                f"{len(stream.samples) / 32000:.1f} s")
         elif msg.type == "hello":
             log("dropped repeated hello")
 
     async def send_answer(self, ws: WebSocket) -> None:
-        await ws.send(c.answer_start())
-        step = c.ANSWER_FRAME_MAX_SAMPLES
+        await ws.send(contract.answer_start())
+        step = contract.ANSWER_FRAME_MAX_SAMPLES
         for i in range(0, len(self.answer), step):
-            await ws.send(c.answer_frame(self.answer[i:i + step]))
-        await ws.send(c.answer_end())
+            await ws.send(contract.answer_frame(self.answer[i:i + step]))
+        await ws.send(contract.answer_end())
         log(f"answer sent: {len(self.answer) / 16000:.1f} s")
 
 
 async def serve(args: argparse.Namespace) -> None:
     values = settings.load_valid(args.settings.expanduser())
-    receiver = Receiver(values["DEVICE_ID"], bytes.fromhex(values["DEVICE_KEY"].strip().lower()), args.out,
+    receiver = Receiver(values["DEVICE_ID"], settings.device_key(values), args.out,
                         args.path, load_answer(args.answer) if args.answer else None)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(args.tls / "cert.pem", args.tls / "key.pem")
     server = await asyncio.start_server(receiver.connection, args.host, args.port, ssl=context)
     host, port = server.sockets[0].getsockname()[:2]
-    log(f"listening on {host}:{port}{args.path}, certificate SHA-256 {fingerprint(args.tls / 'cert.pem')}")
+    log(f"listening on {host}:{port}{args.path}, certificate SHA-256 {settings.cert_fingerprint(args.tls / 'cert.pem')}")
     async with server:
         await server.serve_forever()
 

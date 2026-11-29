@@ -33,7 +33,7 @@ def main() -> int:
         return 2
     values = settings.load_valid(settings.settings_path())
     password = values["WIFI_PASSWORD"]
-    key = values["DEVICE_KEY"].strip().lower()
+    key = settings.device_key(values).hex()
 
     found = []
     for number, line in enumerate(lines, start=1):

@@ -61,6 +61,15 @@ def normalize_fingerprint(value: str) -> str:
     return value.replace(":", "").strip().lower()
 
 
+def normalize_key(value: str) -> str:
+    return value.strip().lower()
+
+
+def device_key(values: dict[str, str]) -> bytes:
+    """Ключ устройства байтами из проверенных настроек."""
+    return bytes.fromhex(normalize_key(values["DEVICE_KEY"]))
+
+
 def field_errors(values: dict[str, str]) -> list[str]:
     """Что не так с настройками: имена полей и правило, без самих значений."""
     errors = [f"{name}: нет поля" for name in FIELDS if name not in values]
@@ -83,7 +92,7 @@ def field_errors(values: dict[str, str]) -> list[str]:
     if device_id is not None and not DEVICE_ID.fullmatch(device_id):
         errors.append("DEVICE_ID: от 1 до 32 знаков из латиницы, цифр, точки, дефиса и подчёркивания")
     key = values.get("DEVICE_KEY")
-    if key is not None and not HEX64.fullmatch(key.strip().lower()):
+    if key is not None and not HEX64.fullmatch(normalize_key(key)):
         errors.append("DEVICE_KEY: ключ устройства, 64 шестнадцатеричных знака")
     return errors
 
@@ -111,7 +120,7 @@ def c_string(name: str, value: str) -> str:
 
 def render(values: dict[str, str]) -> str:
     fingerprint = bytes.fromhex(normalize_fingerprint(values["SERVER_CERT_SHA256"]))
-    key = bytes.fromhex(values["DEVICE_KEY"].strip().lower())
+    key = device_key(values)
     return (
         "// Создано scripts/settings.py из настроек устройства вне репозитория. Не править и не коммитить.\n"
         '#include "device_settings.h"\n\n'
