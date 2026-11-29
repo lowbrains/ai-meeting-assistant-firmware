@@ -224,8 +224,14 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
         memcpy(cmd.in.data, ev->data_ptr, cmd.in.len);
         break;
     case WEBSOCKET_EVENT_ERROR:
-        ESP_LOGW(TAG, "connection error, tls 0x%x, cert flags 0x%x", (unsigned)ev->error_handle.esp_tls_last_esp_err,
-                 (unsigned)ev->error_handle.esp_tls_cert_verify_flags);
+        // Поля TLS клиент заполняет только для ошибок транспорта; в остальных случаях там случайные значения
+        if (ev->error_handle.error_type == WEBSOCKET_ERROR_TYPE_TCP_TRANSPORT) {
+            ESP_LOGW(TAG, "connection error, tls 0x%x, cert flags 0x%x, errno %d",
+                     (unsigned)ev->error_handle.esp_tls_last_esp_err,
+                     (unsigned)ev->error_handle.esp_tls_cert_verify_flags, ev->error_handle.esp_transport_sock_errno);
+        } else {
+            ESP_LOGW(TAG, "connection error, type %d", (int)ev->error_handle.error_type);
+        }
         return;
     default:
         return;
