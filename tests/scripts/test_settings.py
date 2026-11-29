@@ -148,6 +148,12 @@ class Refusals(SettingsCase):
         self.assertNotIn("short1", result.stderr + result.stdout)
         self.assertNotIn("zz" * 32, result.stderr + result.stdout)
 
+    def test_bad_settings_remove_the_previous_source(self) -> None:
+        self.write(VALID)
+        self.generate()
+        self.write({**VALID, "DEVICE_KEY": "short"})
+        self.assert_refused(self.generate(), "DEVICE_KEY")
+
     def test_open_wifi_without_password_is_refused(self) -> None:
         self.write({**VALID, "WIFI_PASSWORD": ""})
         self.assert_refused(self.generate(), "WIFI_PASSWORD")

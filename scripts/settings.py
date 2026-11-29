@@ -139,7 +139,13 @@ def write_private(path: Path, text: str) -> None:
 
 
 def generate(out: Path) -> None:
-    text = render(load_valid(settings_path()))
+    try:
+        values = load_valid(settings_path())
+    except SystemExit:
+        # Прежний исходник с прежними значениями не должен попасть в прошивку молча
+        out.unlink(missing_ok=True)
+        raise
+    text = render(values)
     # Тот же исходник не переписывается: иначе каждая сборка пересобирала бы прошивку
     if out.is_file() and out.read_text(encoding="utf-8") == text:
         return
