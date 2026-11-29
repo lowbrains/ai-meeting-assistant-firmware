@@ -85,7 +85,8 @@ class Image(unittest.TestCase):
         flipped = bytearray(good)
         flipped[-1] ^= 0xFF
         erased = b"\xff" * len(good)  # раздел, в который ещё ничего не прошили
-        for broken in (bytes(good[:10]), bytes(good[:-1]), bytes(flipped), erased):
+        empty = c.build({"greeting": []})  # реплика без звука: прошивка такую отвергает
+        for broken in (bytes(good[:10]), bytes(good[:-1]), bytes(flipped), erased, empty):
             with self.subTest(size=len(broken)), self.assertRaises(ValueError):
                 c.parse(broken)
 

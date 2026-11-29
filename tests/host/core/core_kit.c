@@ -255,6 +255,7 @@ bool kit_actions_equal(const core_action_t *a, const core_action_t *b)
         return a->ack.frame == b->ack.frame && a->ack.rec_id.boot == b->ack.rec_id.boot &&
                a->ack.rec_id.seq == b->ack.rec_id.seq;
     // Действия без данных. Без default: новый тип действия компилятор заставит разобрать здесь
+    case CORE_ACT_SOUND_CUT:
     case CORE_ACT_EYES_WAKE:
     case CORE_ACT_CAPTURE_STOP:
     case CORE_ACT_ANSWER_START:

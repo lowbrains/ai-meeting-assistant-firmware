@@ -112,6 +112,9 @@ static void log_action(const core_action_t *a)
     case CORE_ACT_PLAY:
         ESP_LOGI(TAG, "play %s", cue_name(a->sound));
         break;
+    case CORE_ACT_SOUND_CUT:
+        ESP_LOGI(TAG, "cut cues");
+        break;
     case CORE_ACT_EYES_WAKE:
         ESP_LOGI(TAG, "eyes wake up");
         break;

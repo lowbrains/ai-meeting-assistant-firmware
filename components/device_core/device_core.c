@@ -194,6 +194,8 @@ static void check_outage_limit(core_t *core, core_out_t *out)
 // и только пока держат кнопку.
 static void start_question(core_t *core, core_out_t *out)
 {
+    // Сигнал звучит сразу: реплика, начатая раньше, не звучит поверх вопроса и не попадает в его звук
+    emit(out, CORE_ACT_SOUND_CUT);
     play(out, CORE_SOUND_ASK_TONE);
     core->question = CORE_QUESTION_LISTENING;
     core->question_in_rec = core->recording;

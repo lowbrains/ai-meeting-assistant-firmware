@@ -82,12 +82,15 @@ static void on_net_event(const core_event_t *ev)
     }
 }
 
-// Исполнитель действий ядра: пока только реплики и сигнал, остальное подключат модули глаз, экрана и звука
+// Исполнитель действий ядра: пока только реплики, сигнал и их обрыв; остальное подключат модули глаз,
+// экрана и звука
 static void execute(const core_out_t *out)
 {
     core_log_actions(out);
     for (size_t i = 0; i < out->count; i++) {
-        if (out->actions[i].type == CORE_ACT_PLAY) {
+        if (out->actions[i].type == CORE_ACT_SOUND_CUT) {
+            cue_player_cut();
+        } else if (out->actions[i].type == CORE_ACT_PLAY) {
             cue_player_play(out->actions[i].sound);
         }
     }

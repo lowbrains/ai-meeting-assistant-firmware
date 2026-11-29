@@ -26,6 +26,20 @@ const char *cue_name(core_sound_t sound)
     return (unsigned)sound < CORE_SOUND_COUNT ? names[sound] : "unknown";
 }
 
+static const char *const err_names[] = {
+    [CUES_OK] = "ok",
+    [CUES_ERR_HEADER] = "not a cues image",
+    [CUES_ERR_SIZE] = "size mismatch",
+    [CUES_ERR_CRC] = "checksum mismatch",
+    [CUES_ERR_ENTRY] = "cue entry outside the image",
+    [CUES_ERR_MISSING] = "cue missing",
+};
+
+const char *cues_err_name(cues_err_t err)
+{
+    return (unsigned)err < sizeof(err_names) / sizeof(err_names[0]) ? err_names[err] : "unknown";
+}
+
 static uint32_t get32(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;

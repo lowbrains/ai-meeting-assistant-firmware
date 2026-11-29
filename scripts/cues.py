@@ -124,7 +124,8 @@ def parse(image: bytes) -> dict[str, tuple[bytes, int]]:
     for i in range(count):
         raw, offset, length, samples = ENTRY.unpack_from(image, HEADER.size + ENTRY.size * i)
         name = raw.rstrip(b"\0").decode("ascii", errors="replace")
-        if offset < HEADER.size + ENTRY.size * count or offset + length > size or length != (samples + 1) // 2:
+        if (offset < HEADER.size + ENTRY.size * count or offset + length > size or samples == 0
+                or length != (samples + 1) // 2):
             raise ValueError(f"реплика {name}: звук вне образа")
         cues[name] = (image[offset:offset + length], samples)
     return cues
@@ -179,10 +180,10 @@ def check(path: Path) -> dict[str, tuple[bytes, int]]:
     return cues
 
 
-def unpack(path: Path, out_dir: Path) -> None:
-    """Разжать образ обратно в WAV: послушать то, что сыграет устройство."""
+def unpack(cues: dict[str, tuple[bytes, int]], out_dir: Path) -> None:
+    """Разжать проверенный образ обратно в WAV: послушать то, что сыграет устройство."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    for name, (data, count) in check(path).items():
+    for name, (data, count) in cues.items():
         with wave.open(str(out_dir / f"{name}.wav"), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -205,9 +206,9 @@ def main() -> None:
 
     if args.command == "pack":
         pack(args.wav_dir, args.out)
-    elif args.command == "unpack":
-        unpack(args.image, args.out)
     cues = check(args.out if args.command == "pack" else args.image)
+    if args.command == "unpack":
+        unpack(cues, args.out)
     total = sum(count for _, count in cues.values()) / RATE
     print(f"Образ в порядке: {len(cues)} реплик, {total:.1f} с звука")
 

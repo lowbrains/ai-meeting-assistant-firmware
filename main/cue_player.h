@@ -4,7 +4,8 @@
 #include "device_core.h"
 #include "esp_err.h"
 
-// Конец реплики уходит сюда событием ядра CORE_EV_SOUND_DONE. Зовётся из задачи проигрывателя.
+// Конец реплики (доиграла или оборвана) уходит сюда событием ядра CORE_EV_SOUND_DONE. Зовётся из задачи
+// проигрывателя.
 typedef void (*cue_player_done_cb_t)(const core_event_t *ev);
 
 // Открывает раздел cues и запускает задачу проигрывателя. Образ битый или раздел не прошит: ошибка,
@@ -12,4 +13,9 @@ typedef void (*cue_player_done_cb_t)(const core_event_t *ev);
 esp_err_t cue_player_start(cue_player_done_cb_t on_done);
 
 // Поставить реплику в очередь и сразу вернуться. Следующая реплика ждёт конца текущей.
+// Зовёт одна задача: задача ядра.
 void cue_player_play(core_sound_t sound);
+
+// Оборвать звучащую реплику и забыть ждущие; о конце оборванной реплики ядро узнаёт как обычно.
+// Реплики, поставленные после обрыва, играют как обычно.
+void cue_player_cut(void);

@@ -145,6 +145,7 @@ typedef struct {
 
 typedef enum {
     CORE_ACT_PLAY,          // сыграть реплику или сигнал
+    CORE_ACT_SOUND_CUT,     // оборвать звучащую реплику и забыть ждущие очереди
     CORE_ACT_EYES_WAKE,     // глаза просыпаются: только при включении
     CORE_ACT_EYES,          // состояние глаз
     CORE_ACT_SCREEN,        // содержимое заднего экрана

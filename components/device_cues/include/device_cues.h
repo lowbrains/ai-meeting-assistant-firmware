@@ -54,6 +54,9 @@ size_t cue_reader_read(cue_reader_t *reader, int16_t *out, size_t max);
 // Имя реплики для журнала и образа; для чужого значения «unknown»
 const char *cue_name(core_sound_t sound);
 
+// Причина отказа образа для журнала; для чужого значения «unknown»
+const char *cues_err_name(cues_err_t err);
+
 #ifdef __cplusplus
 }
 #endif

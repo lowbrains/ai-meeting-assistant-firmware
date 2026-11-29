@@ -10,6 +10,11 @@
 #define RATE 16000
 #define HEADER 20
 #define ENTRY 36
+// Поля первой записи реплики: имя 24 байта, затем смещение звука, байты звука, отсчёты
+#define FIRST_NAME HEADER
+#define FIRST_OFFSET (HEADER + 24)
+#define FIRST_BYTES (HEADER + 28)
+#define FIRST_SAMPLES (HEADER + 32)
 
 static uint8_t *image;
 static size_t image_size;
@@ -18,10 +23,13 @@ void setUp(void)
 {
     FILE *file = fopen(CUES_IMAGE, "rb");
     TEST_ASSERT_NOT_NULL_MESSAGE(file, "no cues image in the repository");
-    fseek(file, 0, SEEK_END);
-    image_size = (size_t)ftell(file);
-    fseek(file, 0, SEEK_SET);
+    TEST_ASSERT_EQUAL(0, fseek(file, 0, SEEK_END));
+    const long size = ftell(file);
+    TEST_ASSERT_TRUE_MESSAGE(size > HEADER, "cues image is too short");
+    image_size = (size_t)size;
+    TEST_ASSERT_EQUAL(0, fseek(file, 0, SEEK_SET));
     image = malloc(image_size);
+    TEST_ASSERT_NOT_NULL(image);
     TEST_ASSERT_EQUAL_size_t(image_size, fread(image, 1, image_size, file));
     fclose(file);
 }
@@ -142,7 +150,7 @@ static void test_flipped_byte_is_refused(void)
 static void test_sound_outside_the_image_is_refused(void)
 {
     // Первая реплика: смещение звука почти в конец образа, длина прежняя
-    put32(image + HEADER + 24, (uint32_t)image_size - 1);
+    put32(image + FIRST_OFFSET, (uint32_t)image_size - 1);
     reseal(image);
     cue_store_t store;
     TEST_ASSERT_EQUAL(CUES_ERR_ENTRY, cue_store_open(&store, image, image_size));
@@ -150,10 +158,46 @@ static void test_sound_outside_the_image_is_refused(void)
 
 static void test_wrong_byte_count_for_samples_is_refused(void)
 {
-    put32(image + HEADER + 32, get32(image + HEADER + 32) + 10); // отсчётов больше, чем байтов звука
+    put32(image + FIRST_SAMPLES, get32(image + FIRST_SAMPLES) + 10); // отсчётов больше, чем байтов звука
     reseal(image);
     cue_store_t store;
     TEST_ASSERT_EQUAL(CUES_ERR_ENTRY, cue_store_open(&store, image, image_size));
+}
+
+static void test_sound_inside_the_entry_table_is_refused(void)
+{
+    put32(image + FIRST_OFFSET, HEADER); // звук поверх самих записей
+    reseal(image);
+    cue_store_t store;
+    TEST_ASSERT_EQUAL(CUES_ERR_ENTRY, cue_store_open(&store, image, image_size));
+}
+
+static void test_sound_without_samples_is_refused(void)
+{
+    put32(image + FIRST_BYTES, 0);
+    put32(image + FIRST_SAMPLES, 0);
+    reseal(image);
+    cue_store_t store;
+    TEST_ASSERT_EQUAL(CUES_ERR_ENTRY, cue_store_open(&store, image, image_size));
+}
+
+// Реплику, которой эта прошивка не знает, образ может нести: она пропускается, а без своей реплики нельзя
+static void test_unknown_cue_name_is_skipped_but_its_sound_is_missing(void)
+{
+    char name[24] = "farewell";
+    TEST_ASSERT_EQUAL_STRING("greeting", (const char *)image + FIRST_NAME); // первая запись в образе
+    memcpy(image + FIRST_NAME, name, sizeof(name));
+    reseal(image);
+    cue_store_t store;
+    TEST_ASSERT_EQUAL(CUES_ERR_MISSING, cue_store_open(&store, image, image_size));
+}
+
+static void test_name_without_terminating_zero_is_not_a_cue(void)
+{
+    memset(image + FIRST_NAME, 'g', 24);
+    reseal(image);
+    cue_store_t store;
+    TEST_ASSERT_EQUAL(CUES_ERR_MISSING, cue_store_open(&store, image, image_size));
 }
 
 static void test_image_without_a_sound_of_the_core_is_refused(void)
@@ -174,6 +218,18 @@ static void test_every_sound_has_a_name_for_the_log(void)
     TEST_ASSERT_EQUAL_STRING("unknown", cue_name(CORE_SOUND_COUNT));
 }
 
+static void test_every_refusal_has_its_own_name_for_the_log(void)
+{
+    const cues_err_t errors[] = {CUES_ERR_HEADER, CUES_ERR_SIZE, CUES_ERR_CRC, CUES_ERR_ENTRY, CUES_ERR_MISSING};
+    for (size_t i = 0; i < 5; i++) {
+        for (size_t j = i + 1; j < 5; j++) {
+            TEST_ASSERT_TRUE(strcmp(cues_err_name(errors[i]), cues_err_name(errors[j])) != 0);
+        }
+    }
+    TEST_ASSERT_EQUAL_STRING("checksum mismatch", cues_err_name(CUES_ERR_CRC));
+    TEST_ASSERT_EQUAL_STRING("unknown", cues_err_name((cues_err_t)99));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -186,7 +242,12 @@ int main(void)
     RUN_TEST(test_flipped_byte_is_refused);
     RUN_TEST(test_sound_outside_the_image_is_refused);
     RUN_TEST(test_wrong_byte_count_for_samples_is_refused);
+    RUN_TEST(test_sound_inside_the_entry_table_is_refused);
+    RUN_TEST(test_sound_without_samples_is_refused);
+    RUN_TEST(test_unknown_cue_name_is_skipped_but_its_sound_is_missing);
+    RUN_TEST(test_name_without_terminating_zero_is_not_a_cue);
     RUN_TEST(test_image_without_a_sound_of_the_core_is_refused);
     RUN_TEST(test_every_sound_has_a_name_for_the_log);
+    RUN_TEST(test_every_refusal_has_its_own_name_for_the_log);
     return UNITY_END();
 }
