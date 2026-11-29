@@ -23,7 +23,7 @@
 #include "mbedtls/x509_crt.h"
 #include "nvs_flash.h"
 
-#define WS_BUFFER_SIZE 4096          // целое сообщение контракта в обе стороны
+#define WS_BUFFER_SIZE 4096          // целое сообщение контракта в обе стороны одним куском
 #define WS_TASK_STACK 8192           // рукопожатие TLS идёт в задаче клиента
 #define WS_RECONNECT_MS 3000         // пауза между попытками соединения, попыток сколько угодно
 #define WS_PING_S 5                  // проверка живости соединения
@@ -33,6 +33,9 @@
 #define NET_TASK_STACK 4096
 #define NET_TICK_MS 500
 #define NET_QUEUE_LEN 16
+
+_Static_assert(WS_BUFFER_SIZE >= CONTRACT_SERVER_MSG_MAX && WS_BUFFER_SIZE >= CONTRACT_DEVICE_MSG_MAX,
+               "buffer of the WebSocket client must hold any contract message");
 
 static const char *TAG = "net";
 
@@ -165,16 +168,22 @@ static void io_event(void *ctx, const core_event_t *ev)
     on_event(ev);
 }
 
+// Копии, которые команда держит в куче; освобождаются ровно здесь
+static void cmd_free(const cmd_t *cmd)
+{
+    if (cmd->type == CMD_DATA) {
+        free(cmd->in.data);
+    } else if (cmd->type == CMD_SEND_AUDIO) {
+        free(cmd->audio.samples);
+    }
+}
+
 static void post(const cmd_t *cmd)
 {
     if (xQueueSend(commands, cmd, pdMS_TO_TICKS(SEND_TIMEOUT_MS)) != pdTRUE) {
         // Сеть не успевает: потерянный кусок сеанс заметит и отбросит сообщение целиком
         ESP_LOGW(TAG, "network queue is full, dropped");
-        if (cmd->type == CMD_DATA) {
-            free(cmd->in.data);
-        } else if (cmd->type == CMD_SEND_AUDIO) {
-            free(cmd->audio.samples);
-        }
+        cmd_free(cmd);
     }
 }
 
@@ -195,16 +204,18 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
         cmd.type = CMD_DISCONNECTED;
         break;
     case WEBSOCKET_EVENT_DATA:
-        // Двоичные и текстовые сообщения идут в сеанс (текст он отбросит); служебные кадры обрабатывает клиент
-        if ((ev->op_code != 0x1 && ev->op_code != 0x2) || ev->data_len < 0 || ev->payload_len < 0 ||
-            ev->payload_offset < 0) {
+        // В сеанс идут сообщения из одного кадра WebSocket: двоичные и текстовые (текст он отбросит).
+        // Дроблёное на кадры сообщение контракт не использует: его первый кадр и продолжения отбрасываются,
+        // иначе первый кадр выглядел бы целым сообщением. Служебные кадры обрабатывает сам клиент.
+        if ((ev->op_code != WS_TRANSPORT_OPCODES_TEXT && ev->op_code != WS_TRANSPORT_OPCODES_BINARY) || !ev->fin ||
+            ev->data_len < 0 || ev->payload_len < 0 || ev->payload_offset < 0) {
             return;
         }
         cmd.type = CMD_DATA;
         cmd.in.len = (size_t)ev->data_len;
         cmd.in.offset = (size_t)ev->payload_offset;
         cmd.in.total = (size_t)ev->payload_len;
-        cmd.in.binary = ev->op_code == 0x2;
+        cmd.in.binary = ev->op_code == WS_TRANSPORT_OPCODES_BINARY;
         cmd.in.data = malloc(cmd.in.len > 0 ? cmd.in.len : 1);
         if (cmd.in.data == NULL) {
             ESP_LOGE(TAG, "no memory for incoming message");
@@ -222,7 +233,7 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
     post(&cmd);
 }
 
-static void run(cmd_t *cmd)
+static void run_command(const cmd_t *cmd)
 {
     switch (cmd->type) {
     case CMD_CONNECTED:
@@ -233,7 +244,6 @@ static void run(cmd_t *cmd)
         break;
     case CMD_DATA:
         link_session_receive(&session, cmd->in.binary, cmd->in.data, cmd->in.len, cmd->in.offset, cmd->in.total);
-        free(cmd->in.data);
         break;
     case CMD_SEND_MSG:
         if (!link_session_send_msg(&session, &cmd->msg.msg, cmd->msg.frame)) {
@@ -245,9 +255,9 @@ static void run(cmd_t *cmd)
                                      cmd->audio.count)) {
             ESP_LOGW(TAG, "audio frame %u not sent: no link", (unsigned)cmd->audio.frame);
         }
-        free(cmd->audio.samples);
         break;
     }
+    cmd_free(cmd);
 }
 
 // Задача сети: единственная, кто трогает сеанс; заодно отсчитывает ожидание рукопожатия
@@ -258,7 +268,7 @@ static void net_task(void *arg)
     for (;;) {
         cmd_t cmd;
         if (xQueueReceive(commands, &cmd, pdMS_TO_TICKS(NET_TICK_MS)) == pdTRUE) {
-            run(&cmd);
+            run_command(&cmd);
         }
         const int64_t now_us = esp_timer_get_time();
         if (now_us - last_us >= NET_TICK_MS * 1000) {

@@ -1,6 +1,6 @@
 // Точка входа: плата подаёт события кнопок, сеть подаёт события связи и сообщения сервера, задача ядра
-// решает, что делать, и исполняет действия. Сообщения ядра серверу уходят в сеть; остальные действия
-// пока только пишутся в журнал: голос, глаза, задний экран и звук подключаются следующими задачами.
+// решает, что делать. Действия ядра пока только пишутся в журнал. Сообщения серверу несут номер кадра
+// записи, который знает только модуль звука, поэтому отправлять их начнёт исполнитель вместе с ним.
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +50,14 @@ static void on_board_event(const core_event_t *ev)
     }
 }
 
+// Копия отсчётов кадра ответа в событии из очереди принадлежит очереди и освобождается ровно здесь
+static void event_free(const core_event_t *ev)
+{
+    if (ev->type == CORE_EV_ANSWER_FRAME) {
+        free((void *)ev->answer.samples);
+    }
+}
+
 // Зовётся из задачи сети. Отсчёты кадра ответа живут только до возврата, поэтому в очередь идёт копия;
 // её освобождает задача ядра после обработки.
 static void on_net_event(const core_event_t *ev)
@@ -67,20 +75,7 @@ static void on_net_event(const core_event_t *ev)
     }
     if (xQueueSend(events, &copy, pdMS_TO_TICKS(1000)) != pdTRUE) {
         ESP_LOGW(TAG, "event queue is full, server event dropped");
-        if (copy.type == CORE_EV_ANSWER_FRAME) {
-            free((void *)copy.answer.samples);
-        }
-    }
-}
-
-// Исполнитель действий ядра: пока только сообщения серверу. Номер кадра в отметки поставит модуль звука.
-static void execute(const core_out_t *out)
-{
-    for (size_t i = 0; i < out->count; i++) {
-        const core_action_t *a = &out->actions[i];
-        if (a->type == CORE_ACT_SEND && !device_net_send_msg(&a->msg, 0)) {
-            ESP_LOGW(TAG, "message to server not sent: no link");
-        }
+        event_free(&copy);
     }
 }
 
@@ -90,7 +85,6 @@ static void handle(const core_event_t *ev)
     const core_result_t result = core_handle(&core, ev, &out);
     core_log_event(ev, result);
     core_log_actions(&out);
-    execute(&out);
 }
 
 static void core_task(void *arg)
@@ -109,9 +103,7 @@ static void core_task(void *arg)
         }
         if (got) {
             handle(&ev);
-            if (ev.type == CORE_EV_ANSWER_FRAME) {
-                free((void *)ev.answer.samples);
-            }
+            event_free(&ev);
         }
     }
 }
