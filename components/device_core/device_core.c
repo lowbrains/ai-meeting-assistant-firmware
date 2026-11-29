@@ -194,6 +194,8 @@ static void check_outage_limit(core_t *core, core_out_t *out)
 // и только пока держат кнопку.
 static void start_question(core_t *core, core_out_t *out)
 {
+    // Сигнал звучит сразу: реплика, начатая раньше, не звучит поверх вопроса и не попадает в его звук
+    emit(out, CORE_ACT_SOUND_CUT);
     play(out, CORE_SOUND_ASK_TONE);
     core->question = CORE_QUESTION_LISTENING;
     core->question_in_rec = core->recording;
@@ -341,6 +343,12 @@ core_result_t core_handle(core_t *core, const core_event_t *ev, core_out_t *out)
         core->now_ms += ev->elapsed_ms;
         check_outage_limit(core, out);
         check_answer_deadline(core, out);
+        break;
+    case CORE_EV_SOUND_DONE:
+        // Реплики не накладываются: очередь держит проигрыватель. Ядру конец реплики пока ничего не меняет.
+        if ((unsigned)ev->sound >= CORE_SOUND_COUNT) {
+            return CORE_REJECTED;
+        }
         break;
     default:
         return CORE_REJECTED;

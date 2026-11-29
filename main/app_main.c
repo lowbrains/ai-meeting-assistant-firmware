@@ -1,14 +1,17 @@
-// Точка входа: плата подаёт события кнопок, сеть подаёт события связи и сообщения сервера, задача ядра
-// решает, что делать. Действия ядра пока только пишутся в журнал. Сообщения серверу несут номер кадра
-// записи, который знает только модуль звука, поэтому отправлять их начнёт исполнитель вместе с ним.
+// Точка входа: плата подаёт события кнопок, сеть подаёт события связи и сообщения сервера, проигрыватель
+// подаёт конец реплики, задача ядра решает, что делать. Все действия ядра пишутся в журнал; исполняются пока
+// реплики и сигнал. Сообщения серверу несут номер кадра записи, который знает только модуль звука, поэтому
+// отправлять их начнёт исполнитель вместе с ним.
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "core_log.h"
+#include "cue_player.h"
 #include "device_board.h"
 #include "device_core.h"
 #include "device_net.h"
+#include "device_settings.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -42,11 +45,11 @@ static void log_firmware(void)
              (unsigned)(esp_psram_get_size() / 1024));
 }
 
-// Зовётся из задачи периферии: событие только ставится в очередь, решает задача ядра
+// Зовётся из задачи периферии и из проигрывателя: событие только ставится в очередь, решает задача ядра
 static void on_board_event(const core_event_t *ev)
 {
     if (xQueueSend(events, ev, 0) != pdTRUE) {
-        ESP_LOGW(TAG, "event queue is full, button event dropped");
+        ESP_LOGW(TAG, "event queue is full, device event dropped");
     }
 }
 
@@ -79,12 +82,26 @@ static void on_net_event(const core_event_t *ev)
     }
 }
 
+// Исполнитель действий ядра: пока только реплики, сигнал и их обрыв; остальное подключат модули глаз,
+// экрана и звука
+static void execute(const core_out_t *out)
+{
+    core_log_actions(out);
+    for (size_t i = 0; i < out->count; i++) {
+        if (out->actions[i].type == CORE_ACT_SOUND_CUT) {
+            cue_player_cut();
+        } else if (out->actions[i].type == CORE_ACT_PLAY) {
+            cue_player_play(out->actions[i].sound);
+        }
+    }
+}
+
 static void handle(const core_event_t *ev)
 {
     static core_out_t out;
     const core_result_t result = core_handle(&core, ev, &out);
     core_log_event(ev, result);
-    core_log_actions(&out);
+    execute(&out);
 }
 
 static void core_task(void *arg)
@@ -116,15 +133,17 @@ void app_main(void)
         ESP_LOGE(TAG, "event queue create failed");
         return;
     }
-    if (device_board_start(on_board_event) != ESP_OK) {
+    if (device_board_start(on_board_event, device_settings.speaker_volume) != ESP_OK) {
         ESP_LOGE(TAG, "board start failed");
         return;
     }
+    // Без реплик устройство работает молча: проигрыватель сам пишет причину в журнал
+    (void)cue_player_start(on_board_event);
     // Своё случайное число на каждое включение: идентификаторы записей не повторяются после перезапуска
     const uint64_t boot = ((uint64_t)esp_random() << 32) | esp_random();
     static core_out_t out;
     core_init(&core, boot, &out);
-    core_log_actions(&out);
+    execute(&out);
     if (xTaskCreate(core_task, "core", CORE_TASK_STACK, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "core task create failed");
         return;

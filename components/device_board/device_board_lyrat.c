@@ -1,9 +1,10 @@
-// Плата LyraT V4.3: кодек ES8388 через поддержку платы ESP-ADF и кнопки Rec и Mode.
+// Плата LyraT V4.3: кодек ES8388 через поддержку платы ESP-ADF и кнопки Rec и Mode. Вывод звука: device_board_audio.c.
 // Сенсорные кнопки не включаются: сенсор Vol− сидит на GPIO13, линии данных глаз.
 #include <stdint.h>
 
 #include "board.h"
 #include "device_board.h"
+#include "device_board_audio.h"
 #include "device_board_buttons.h"
 #include "esp_log.h"
 #include "esp_peripherals.h"
@@ -46,7 +47,7 @@ static void button_task(void *arg)
     }
 }
 
-static esp_err_t start_codec(void)
+static esp_err_t start_codec(uint8_t volume)
 {
     // Кодек ES8388 на I2C (GPIO18, GPIO23), усилители включает вывод PA (GPIO21)
     audio_board_handle_t board = audio_board_init();
@@ -59,7 +60,12 @@ static esp_err_t start_codec(void)
         ESP_LOGE(TAG, "codec start failed: %s", esp_err_to_name(err));
         return err;
     }
-    ESP_LOGI(TAG, "codec ES8388 started (record + playback)");
+    err = audio_hal_set_volume(board->audio_hal, volume > 100 ? 100 : volume);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "codec volume failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    ESP_LOGI(TAG, "codec ES8388 started (record + playback), speaker volume %u", (unsigned)volume);
     return ESP_OK;
 }
 
@@ -93,10 +99,13 @@ static esp_err_t start_buttons(void)
     return ESP_OK;
 }
 
-esp_err_t device_board_start(device_board_event_cb_t on_event)
+esp_err_t device_board_start(device_board_event_cb_t on_event, uint8_t volume)
 {
     event_cb = on_event;
-    esp_err_t err = start_codec();
+    esp_err_t err = start_codec(volume);
+    if (err == ESP_OK) {
+        err = device_board_audio_start();
+    }
     if (err == ESP_OK) {
         err = start_buttons();
     }

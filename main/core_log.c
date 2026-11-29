@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 
+#include "device_cues.h"
 #include "esp_log.h"
 
 static const char *TAG = "core";
@@ -37,29 +38,8 @@ static const char *event_name(core_event_type_t type)
         return "server_error";
     case CORE_EV_TICK:
         return "tick";
-    }
-    return "?";
-}
-
-static const char *sound_name(core_sound_t sound)
-{
-    switch (sound) {
-    case CORE_SOUND_GREETING:
-        return "greeting";
-    case CORE_SOUND_REC_START:
-        return "rec_start";
-    case CORE_SOUND_REC_STOP_PROTOCOL:
-        return "rec_stop_protocol";
-    case CORE_SOUND_REC_STOP_SHORT:
-        return "rec_stop_short";
-    case CORE_SOUND_LINK_LOST:
-        return "link_lost";
-    case CORE_SOUND_LINK_STOP:
-        return "link_stop";
-    case CORE_SOUND_ANSWER_FAILED:
-        return "answer_failed";
-    case CORE_SOUND_ASK_TONE:
-        return "ask_tone";
+    case CORE_EV_SOUND_DONE:
+        return "sound_done";
     }
     return "?";
 }
@@ -130,7 +110,10 @@ static void log_action(const core_action_t *a)
 {
     switch (a->type) {
     case CORE_ACT_PLAY:
-        ESP_LOGI(TAG, "play %s", sound_name(a->sound));
+        ESP_LOGI(TAG, "play %s", cue_name(a->sound));
+        break;
+    case CORE_ACT_SOUND_CUT:
+        ESP_LOGI(TAG, "cut cues");
         break;
     case CORE_ACT_EYES_WAKE:
         ESP_LOGI(TAG, "eyes wake up");
@@ -188,6 +171,8 @@ void core_log_event(const core_event_t *ev, core_result_t result)
 {
     if (result == CORE_REJECTED) {
         ESP_LOGW(TAG, "event %s rejected", event_name(ev->type));
+    } else if (ev->type == CORE_EV_SOUND_DONE) {
+        ESP_LOGI(TAG, "event sound_done %s", cue_name(ev->sound));
     } else if (ev->type != CORE_EV_TICK) {
         ESP_LOGI(TAG, "event %s", event_name(ev->type));
     }

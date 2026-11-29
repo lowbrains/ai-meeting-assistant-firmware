@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Настройки устройства вне репозитория: Wi-Fi, адрес и отпечаток сертификата сервера, идентификатор и ключ.
+"""Настройки устройства вне репозитория: Wi-Fi, адрес и отпечаток сертификата сервера, идентификатор и ключ,
+громкость динамика.
 
 Файл настроек: ~/.config/ai-meeting-assistant/device.env (или путь из DEVICE_SETTINGS), права 600.
 Сборка прошивки зовёт generate и получает исходник со значениями в папке сборки; без настроек или с
@@ -29,6 +30,8 @@ from typing import Callable
 
 DEFAULT = Path("~/.config/ai-meeting-assistant/device.env")
 FIELDS = ("WIFI_SSID", "WIFI_PASSWORD", "SERVER_URI", "SERVER_CERT_SHA256", "DEVICE_ID", "DEVICE_KEY")
+# Необязательные поля и значения без них: настройки, созданные раньше поля, сборку не останавливают
+OPTIONAL = {"SPEAKER_VOLUME": "60"}
 CREATE_HINT = "Создать настройки: scripts/settings.py init --cert <сертификат сервера>"
 
 DEVICE_ID = re.compile(r"[A-Za-z0-9._-]{1,32}")
@@ -73,7 +76,7 @@ def device_key(values: dict[str, str]) -> bytes:
 def field_errors(values: dict[str, str]) -> list[str]:
     """Что не так с настройками: имена полей и правило, без самих значений."""
     errors = [f"{name}: нет поля" for name in FIELDS if name not in values]
-    errors += [f"{name}: неизвестное поле" for name in values if name not in FIELDS]
+    errors += [f"{name}: неизвестное поле" for name in values if name not in FIELDS and name not in OPTIONAL]
 
     ssid = values.get("WIFI_SSID")
     if ssid is not None and not (1 <= len(ssid.encode("utf-8")) <= 32 and ssid.isprintable()):
@@ -94,6 +97,9 @@ def field_errors(values: dict[str, str]) -> list[str]:
     key = values.get("DEVICE_KEY")
     if key is not None and not HEX64.fullmatch(normalize_key(key)):
         errors.append("DEVICE_KEY: ключ устройства, 64 шестнадцатеричных знака")
+    volume = values.get("SPEAKER_VOLUME")
+    if volume is not None and not (re.fullmatch(r"[0-9]{1,3}", volume) and int(volume) <= 100):
+        errors.append("SPEAKER_VOLUME: громкость динамика, целое от 0 до 100")
     return errors
 
 
@@ -106,7 +112,7 @@ def load_valid(path: Path) -> dict[str, str]:
     errors = field_errors(values)
     if errors:
         fail(f"Настройки устройства {path} не годятся:\n  " + "\n  ".join(errors))
-    return values
+    return {**OPTIONAL, **values}
 
 
 def c_bytes(data: bytes) -> str:
@@ -135,6 +141,7 @@ def render(values: dict[str, str]) -> str:
         f"    .server_cert_sha256 = {{{c_bytes(fingerprint)}}},\n"
         "    .device_id = device_id,\n"
         f"    .device_key = {{{c_bytes(key)}}},\n"
+        f"    .speaker_volume = {int(values['SPEAKER_VOLUME'])},\n"
         "};\n"
     )
 
@@ -173,6 +180,7 @@ def settings_text(values: dict[str, str]) -> str:
     return (
         "# Настройки устройства. Секреты: не коммитить, не пересылать, права 600.\n"
         + "".join(f"{name}={values[name]}\n" for name in FIELDS)
+        + "".join(f"{name}={values.get(name, default)}\n" for name, default in OPTIONAL.items())
     )
 
 
